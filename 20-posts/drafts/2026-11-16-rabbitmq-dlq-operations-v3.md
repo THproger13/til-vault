@@ -1,4 +1,4 @@
----
+						---
 title: RabbitMQ DLQ: DLQ가 있어도 메시지가 조용히 사라지는 경우와 막는 법 (Spring AMQP 무한 재전달·수동 ack 함정)
 status: draft
 source_notes: ["[[메시지 큐]]", "[[DLQ]]"]

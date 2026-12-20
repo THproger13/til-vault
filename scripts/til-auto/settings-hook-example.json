@@ -1,0 +1,12 @@
+{
+  "_설명": "Claude Code 설정 파일(~/.claude/settings.json)의 hooks 항목에 병합하세요. 경로는 그 PC의 볼트 위치로 바꿉니다.",
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"$HOME/Documents/til-vault/scripts/til-auto/til-capture.mjs\"" }
+        ]
+      }
+    ]
+  }
+}

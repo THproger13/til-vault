@@ -12,3 +12,7 @@ desktop.ini
 *.orig
 # 기기별 상태를 매일 고쳐 써서 충돌 나는 플러그인 데이터
 .obsidian/plugins/obsidian-spaced-repetition/data.json
+# 자동 포착: 기기별 큐와 로그
+.til-auto/_queue/
+.til-auto/_queue_done/
+.til-auto/_capture.log

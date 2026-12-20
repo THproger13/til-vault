@@ -1,0 +1,358 @@
+{
+  "nodes": {
+    "DLQ": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "DLX": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "HA 클러스터 VIP와 하트비트": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "HA 클러스터 관리 서비스와 부팅 자동 시작": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "HA 클러스터": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "ICMP": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "KV 캐시": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "L4 스위치": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "L4 포트 오픈 여부와 방화벽 상태": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "LLM 서빙": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "LVM": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "OCI 런타임": {
+      "level": 3,
+      "parent": "컨테이너 엔진",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "OverlayFS": {
+      "level": 3,
+      "parent": "컨테이너 엔진",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "PROXY protocol": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "PagedAttention": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "Podman과 Docker 엔진 차이": {
+      "level": 3,
+      "parent": "컨테이너 엔진",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "PostgreSQL 복제 슬롯": {
+      "level": 3,
+      "parent": "PostgreSQL 스트리밍 복제",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "PostgreSQL 스트리밍 복제": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "RabbitMQ ack 모드": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "SNAT와 DSR": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "TCP 3-way handshake": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "TLS 종료": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "conmon": {
+      "level": 3,
+      "parent": "컨테이너 엔진",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "continuous batching": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "dracut과 initramfs": {
+      "level": 3,
+      "parent": "리눅스 NIC 이름 결정 방식",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "fstab": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "inode": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "llama.cpp 슬롯": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "nginx realip 모듈": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "pcap 필터 표현식": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "prefill과 decode": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "prefix caching": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "publisher confirms": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "quorum 큐": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "rootless 컨테이너": {
+      "level": 3,
+      "parent": "컨테이너 엔진",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "tmpfs": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "udev 규칙과 systemd link 파일 차이": {
+      "level": 3,
+      "parent": "리눅스 NIC 이름 결정 방식",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "vLLM과 Ollama 동시성 차이": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "vLLM과 Ollama 설정값과 튜닝": {
+      "level": 3,
+      "parent": "LLM 서빙",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "같은 포트를 두 프로세스가 못 쓰는 이유": {
+      "level": 3,
+      "parent": "포트",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "공유 디스크 HA와 스트리밍 복제 HA 차이": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "네트워크와 방화벽": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "두 번째 NIC의 DEFROUTE": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "리눅스 NIC 이름 결정 방식": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "리눅스 디렉토리와 물리 디스크": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "리눅스 파일시스템": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "마운트": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "메시지 TTL": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "메시지 큐": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    },
+    "방화벽 확인 도구 ping·nc·tcpdump 차이": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "블록 장치": {
+      "level": 3,
+      "parent": "리눅스 파일시스템",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "상태 기반 방화벽": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "재시도 큐 패턴": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "큐 길이 제한": {
+      "level": 3,
+      "parent": "메시지 큐",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "클라우드 메타데이터 network_data.json": {
+      "level": 3,
+      "parent": "HA 클러스터",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "포트": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "프록시 뒤에서 클라이언트 실 IP 전달": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "헬스 체크": {
+      "level": 3,
+      "parent": "네트워크와 방화벽",
+      "aliases": [],
+      "source": "part_of"
+    },
+    "컨테이너 엔진": {
+      "level": 2,
+      "parent": null,
+      "aliases": [],
+      "source": "part_of"
+    }
+  }
+}

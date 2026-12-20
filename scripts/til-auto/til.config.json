@@ -1,0 +1,15 @@
+{
+  "inbox": "00-inbox",
+  "auto": ".til-auto",
+  "conceptDirs": ["10-concepts", "life/10-concepts"],
+  "forbiddenWords": "config/forbidden-words.txt",
+  "taxonomy": "config/taxonomy.json",
+  "dailyCap": 5,
+  "parentMinChildren": 1,
+  "maxPerSession": 3,
+  "maxDigestChars": 12000,
+  "minUserTurns": 2,
+  "minDigestChars": 400,
+  "model": "haiku",
+  "claudeBin": "claude"
+}

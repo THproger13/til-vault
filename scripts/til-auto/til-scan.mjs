@@ -8,6 +8,7 @@
 //   --since YYYY-MM-DD --until YYYY-MM-DD    기간 지정 (--days 대신)
 //   --export <conversations.json 또는 폴더>   claude.ai 데이터 내보내기를 읽음 (Claude Code 대신)
 //   --file <세션.jsonl>                       파일 하나만 읽음
+//   --exclude 이름1,이름2                     폴더(채팅은 제목)에 이 말이 들어가면 뺌. 늘 뺄 것은 til.config.json의 excludeProjects
 //   --limit N                                 최근 세션 N개까지 (시험 모드 기본 20)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +16,7 @@ import path from 'node:path';
 import { loadConfig, ensureDir, stamp, today, readJson, writeJson, loadTaxonomy, indexConcepts, pendingMemos, routeOf } from './til-lib.mjs';
 import { parseClaudeCode, parseChatExport, isExtractorSession, buildExchanges, buildChunks, extract, writeCandidate } from './til-capture.mjs';
 
-const VALUE = new Set(['days', 'since', 'until', 'export', 'file', 'limit']);
+const VALUE = new Set(['days', 'since', 'until', 'export', 'file', 'limit', 'exclude']);
 const FLAG = new Set(['list', 'trial']);
 const opt = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -74,8 +75,10 @@ let sessions;
 if (opt.file) sessions = [{ id: path.basename(opt.file, '.jsonl'), title: path.basename(opt.file), source: 'claude-code', turns: () => parseClaudeCode(fs.readFileSync(opt.file, 'utf8')) }];
 else sessions = opt.export ? exportSessions(opt.export) : claudeCodeSessions();
 
-const jobs = []; let nonDev = 0;
+const skipNames = [...(cfg.excludeProjects || []), ...(opt.exclude || '').split(',')].map((x) => x.trim().toLowerCase()).filter(Boolean);
+const jobs = []; let nonDev = 0, excluded = 0;
 for (const s of sessions) {
+  if (skipNames.some((n) => s.title.toLowerCase().includes(n))) { excluded++; continue; } // 내용을 읽기 전에 뺀다
   const turns = s.turns();
   if (!turns.length || isExtractorSession(turns)) continue;
   const last = opt.trial || opt.list || opt.file ? '' : state.sessions[s.id] || '';
@@ -91,7 +94,7 @@ for (const s of sessions) {
 jobs.sort((a, b) => String(b.lastTs).localeCompare(String(a.lastTs)));
 const picked = jobs.slice(0, limit);
 const calls = picked.reduce((n, j) => n + j.calls, 0);
-console.log(`대상 세션 ${picked.length}개${jobs.length > picked.length ? ` (전체 ${jobs.length}개 중 최근 것)` : ''} · 예상 호출 ${calls}회${nonDev ? ` · 개발과 무관해 뺀 채팅 ${nonDev}개` : ''}`);
+console.log(`대상 세션 ${picked.length}개${jobs.length > picked.length ? ` (전체 ${jobs.length}개 중 최근 것)` : ''} · 예상 호출 ${calls}회${excluded ? ` · 이름으로 제외 ${excluded}개` : ''}${nonDev ? ` · 개발과 무관해 뺀 채팅 ${nonDev}개` : ''}`);
 if (opt.list) {
   for (const j of picked) console.log(`  ${j.lastTs ? today(new Date(j.lastTs)) : '날짜 없음 '}  내 말 ${String(j.ex.length).padStart(3)}개  호출 ${j.calls}  ${j.title}`);
   process.exit(0);
@@ -134,7 +137,7 @@ const items = rows.map((c, i) => {
   if (r.to === 'inbox') { if (seen.has(r.name)) where = '건너뜀 (이번 후보 안에서 중복)'; seen.add(r.name); }
   const sus = SUSPECT.test(Object.values(c).join(' ')); if (sus) warn++;
   return [`## ${i + 1}. ${c.concept} — ${c.kind}`, `- 날짜: ${c.captured}`, `- 상황: ${c.situation || '(대화에 없음)'}`, `- 질문: ${c.question}`,
-    ...(c.prior ? [`- 처음 생각: ${c.prior}`] : []), `- 실제: ${c.actual || '(없음)'}`, `- 근거 (내 말): ${c.evidence}`, `- 갈 곳: ${where}`,
+    ...(c.confused_with ? [`- 헷갈린 상대: ${c.confused_with}`] : []), ...(c.prior ? [`- 처음 생각: ${c.prior}`] : []), `- 실제: ${c.actual || '(없음)'}`, `- 근거 (내 말): ${c.evidence}`, `- 갈 곳: ${where}`,
     ...(sus ? ['- **주의: 주소·도메인·경로처럼 보이는 말이 남아 있음**'] : []),
     '- [ ] 맞음', '- [ ] 지어낸 오해가 있음', '- [ ] 회사 정보가 남아 있음', ''].join('\n');
 });

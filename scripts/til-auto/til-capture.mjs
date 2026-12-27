@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  loadConfig, ensureDir, stamp, today, slug, sanitize, buildNote, readJson, writeJson, loadTaxonomy, CAND_FIELDS,
+  loadConfig, ensureDir, stamp, today, slug, sanitize, buildNote, readJson, writeJson, loadTaxonomy, indexConcepts, CAND_FIELDS,
 } from './til-lib.mjs';
 
 // 추출용 `claude -p` 안에서 이 훅이 다시 돌면 무한 재귀가 된다.
@@ -125,7 +125,9 @@ const PROMPT = `${MARK}
 
 필드(모두 한 줄 문자열, turn만 숫자)
 - kind: "헷갈림" 또는 "모름"
-- concept: 널리 쓰이는 개념 이름 하나(예: DLQ, XSS, 스트리밍 복제)
+- concept: 내가 이해해야 할 개념 이름 하나. 볼트에 같은 개념이 있으면 표기가 달라도 새 이름을 만들지 말고 아래 목록의 이름을 그대로 쓴다(예: "수동 ack"를 물었고 목록에 ack 모드 노트가 있으면 그 이름). 뜻이 다르면 널리 쓰이는 이름을 새로 쓴다
+  볼트에 있는 개념: {concepts}
+- confused_with: "헷갈림"이고 다른 개념과 섞었을 때만 그 상대 개념(예: concept가 ack 모드이고 그 역할을 DLQ가 한다고 생각했으면 "DLQ"). 위 목록에 있으면 그 이름 그대로. 아니면 ""
 - question: 내 입장의 질문 한 줄
 - situation: 무엇을 하다가 막혔는지. 대화에 없으면 ""
 - prior: 처음에 어떻게 잘못 알고 있었는지. "헷갈림"일 때만, 내 말에서 확인되는 것만. 아니면 ""
@@ -146,6 +148,11 @@ function hubList() {
   const tax = loadTaxonomy(cfg);
   const hubs = Object.entries(tax.nodes).filter(([, n]) => n.level === 2).map(([k]) => k);
   return hubs.length ? hubs.join(', ') : '(아직 없음)';
+}
+
+function conceptList() {
+  const names = new Set([...indexConcepts(cfg).values()].map((n) => n.name));
+  return names.size ? [...names].join(', ') : '(아직 없음)';
 }
 
 function callClaude(prompt) {
@@ -179,7 +186,7 @@ export function verify(c, exchanges) {
     || exchanges.find((e) => squash(e.user).includes(ev));
   if (!hit) return null;
   const out = Object.fromEntries(CAND_FIELDS.map((f) => [f, oneLine(c[f])]));
-  if (out.kind !== '헷갈림' || !out.prior) { out.kind = '모름'; out.prior = ''; }
+  if (out.kind !== '헷갈림' || !out.prior) { out.kind = '모름'; out.prior = ''; out.confused_with = ''; }
   const d = hit.ts ? new Date(hit.ts) : null;
   out.captured = d && !Number.isNaN(+d) ? today(d) : today();
   return out;
@@ -190,7 +197,7 @@ export function extract(rawExchanges) {
   const ex = rawExchanges.map((e) => ({ ...e, user: sanitize(e.user, cfg), before: sanitize(e.before, cfg), after: sanitize(e.after, cfg) }));
   const found = []; let dropped = 0;
   for (const digest of buildChunks(ex)) {
-    const prompt = PROMPT.replace('{max}', () => String(cfg.maxPerSession || 3)).replace('{hubs}', () => hubList()).replace('{digest}', () => digest);
+    const prompt = PROMPT.replace('{max}', () => String(cfg.maxPerSession || 3)).replace('{hubs}', () => hubList()).replace('{concepts}', () => conceptList()).replace('{digest}', () => digest);
     for (const raw of parseJsonArray(callClaude(prompt))) {
       const c = verify(raw, ex);
       if (!c) { dropped++; continue; }

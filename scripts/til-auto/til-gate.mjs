@@ -22,6 +22,7 @@ const log = (...a) => console.log(...a);
 function confusionLines(c) {
   const out = [];
   if (c.kind) out.push(`구분: ${c.kind}`);
+  if (c.confused_with) out.push(`헷갈린 상대: ${c.confused_with}`);
   if (c.prior) out.push(`처음 생각: ${c.prior}`);
   if (c.actual) out.push(`실제 (대화 속 Claude 답변 기준, 출처 확인 필요): ${c.actual}`);
   if (c.evidence) out.push(`근거 (내 말): ${c.evidence}`);

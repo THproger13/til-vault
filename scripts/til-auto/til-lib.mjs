@@ -162,8 +162,9 @@ export const pendingGet = (map, name) => map.get(norm(name)) || null;
 export const ANSWERED = new Set(['draft', 'reviewed', 'blog', 'drafted', 'published']);
 // 노트에 같은 근거가 이미 적혀 있는가 (복습 기록 포함). 짧은 말은 우연히 겹치므로 근거 줄만 본다.
 function alreadyNoted(note, evidence) {
-  const t = fs.readFileSync(note.path, 'utf8');
-  return t.includes(`근거 (내 말): ${evidence}`) || (evidence.length >= 10 && t.includes(evidence));
+  const sq = (s) => String(s).replace(/\s+/g, ''); // 원본 메모는 여러 줄일 수 있어 줄바꿈·공백은 무시하고 비교
+  const t = sq(fs.readFileSync(note.path, 'utf8')); const ev = sq(evidence);
+  return t.includes(sq(`근거 (내 말): ${evidence}`)) || (ev.length >= 10 && t.includes(ev));
 }
 // 반환: { to: 'inbox' | 'supplement' | 'pending' | 'skip', name, note }
 export function routeOf(c, tax, idx, memos) {
@@ -175,4 +176,4 @@ export function routeOf(c, tax, idx, memos) {
 }
 
 // 후보의 공통 필드. 순서대로 후보 파일에 쓴다.
-export const CAND_FIELDS = ['kind', 'concept', 'question', 'situation', 'prior', 'actual', 'evidence', 'parent', 'domain'];
+export const CAND_FIELDS = ['kind', 'concept', 'confused_with', 'question', 'situation', 'prior', 'actual', 'evidence', 'parent', 'domain'];

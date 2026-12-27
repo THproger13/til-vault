@@ -23,6 +23,7 @@ Node 18 이상만 있으면 됩니다. 외부 패키지는 없습니다.
 - `node scripts/til-auto/til-scan.mjs --list --days 30`: 대상 세션과 예상 호출 수만 보기 (토큰 안 씀)
 - `node scripts/til-auto/til-scan.mjs --trial --days 30`: 시험. `.til-auto/_trial/`에 결과표만 만들고 inbox·노트는 그대로 (최근 세션 20개까지, `--limit`로 조정)
 - `node scripts/til-auto/til-scan.mjs --trial --days 90 --export <conversations.json>`: claude.ai 데이터 내보내기로 채팅 시험
+- `--exclude 이름1,이름2`: 폴더 이름(채팅은 제목)으로 빼기. 늘 뺄 프로젝트는 `til.config.json`의 `excludeProjects`에 적기
 - `node scripts/til-auto/til-scan.mjs`: 실제 실행. 지난번 이후 새 대화만 읽음
 - 시험용 DLQ 대화: `fixtures/README.md`
 

@@ -13,5 +13,6 @@
   "maxDigestChars": 12000,
   "model": "haiku",
   "claudeBin": "claude",
-  "maxChunksPerSession": 4
+  "maxChunksPerSession": 4,
+  "excludeProjects": []
 }

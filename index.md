@@ -16,7 +16,7 @@
 - [[Podman과 Docker 엔진 차이]] — compose 파일은 같고 엔진이 다름. dockerd 데몬 vs 데몬 없음(conmon), docker.sock → podman.sock 링크, 재부팅 재시작(4.9는 always만), 저장소·rootless·로그 드라이버 차이, RHEL 8 패키지 충돌 (draft)
 - [[컨테이너 엔진]] — 서버 한 대에서 이미지·컨테이너·로그를 관리하는 프로그램. 실제 실행은 OCI 런타임, 여러 서버는 쿠버네티스가 맡음 (draft)
 - [[컨테이너 오케스트레이션]] — 여러 서버의 배치·복구·교체를 자동으로 하는 일. 쿠버네티스는 순서가 아니라 원하는 상태를 맞춤 (draft)
-- [[쿠버네티스]] — 도커와 층이 다름. 비교 대상은 서버마다 compose. 이득은 배치·교체·복구 단계, 대가는 컨트롤 플레인 최소 3대(HA)와 etcd 백업. 자동 롤백은 없음 (draft)
+- [[쿠버네티스]] — 도커와 층이 다름. 비교 대상은 서버마다 compose. 이득은 배치·교체·복구 단계, 대가는 컨트롤 플레인 최소 3대(HA)와 etcd 백업. 자동 롤백은 없음 (drafted)
 - [[KV 캐시]] — 처리한 토큰의 K·V를 저장해 재계산을 없애는 메모리. 크기가 요청 수·토큰 수에 비례. vLLM은 공용 블록, Ollama는 슬롯 × 컨텍스트로 잡음 (draft)
 - [[vLLM과 Ollama 동시성 차이]] — vLLM은 스텝마다 토큰 예산으로 배치를 다시 짜고 모자라면 preemption, Ollama는 슬롯(기본 1)과 큐. 작동 과정별 표 (draft)
 - [[vLLM과 Ollama 설정값과 튜닝]] — max-num-batched-tokens 등 설정값 의미와 증상별 조치, ITL·TTFT 맞바꿈, Ollama는 NUM_PARALLEL × CONTEXT_LENGTH 메모리 (draft)

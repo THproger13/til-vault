@@ -10,14 +10,40 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   loadConfig, ensureDir, today, safeName, parseNote, sanitize, readJson, writeJson,
-  loadTaxonomy, saveTaxonomy, findNode, hubOf, indexConcepts, lookup, pendingMemos, pendingGet,
+  loadTaxonomy, saveTaxonomy, findNode, hubOf, indexConcepts, lookup, pendingMemos, pendingGet, ANSWERED, routeOf, CAND_FIELDS,
 } from './til-lib.mjs';
 import { processQueue } from './til-capture.mjs';
 
 const DRY = process.argv.includes('--dry');
 const cfg = loadConfig();
 const log = (...a) => console.log(...a);
-const ANSWERED = new Set(['draft', 'reviewed', 'blog', 'drafted', 'published']);
+
+// 후보에 있는 "헷갈림/모름" 기록을 메모 줄로 바꾼다. 빈 값은 쓰지 않는다(없는 오해를 만들지 않기 위해).
+function confusionLines(c) {
+  const out = [];
+  if (c.kind) out.push(`구분: ${c.kind}`);
+  if (c.prior) out.push(`처음 생각: ${c.prior}`);
+  if (c.actual) out.push(`실제 (대화 속 Claude 답변 기준, 출처 확인 필요): ${c.actual}`);
+  if (c.evidence) out.push(`근거 (내 말): ${c.evidence}`);
+  return out;
+}
+
+// 이미 정리된 노트: 본문은 두고 "## 보강 제안" 섹션 끝에만 덧붙인다.
+function addSupplement(note, c, todayStr) {
+  let t = fs.readFileSync(note.path, 'utf8');
+  const nl = t.includes('\r\n') ? '\r\n' : '\n';
+  const block = [`- ${c.captured || todayStr} (자동 포착): ${c.question || c.concept}`,
+    ...(c.situation ? [`상황: ${c.situation}`] : []), ...confusionLines(c)].map((l, i) => (i ? `  - ${l}` : l)).join(nl);
+  const m = /^## 보강 제안[ \t]*\r?$/m.exec(t);
+  if (!m) t = `${t.trimEnd()}${nl}${nl}## 보강 제안${nl}${block}${nl}`;
+  else {
+    const rest = t.slice(m.index + m[0].length);
+    const n = rest.search(/^## /m);
+    const end = n < 0 ? t.length : m.index + m[0].length + n;
+    t = `${t.slice(0, end).trimEnd()}${nl}${block}${nl}${n < 0 ? '' : nl}${t.slice(end)}`;
+  }
+  if (!DRY) fs.writeFileSync(note.path, t, 'utf8');
+}
 
 function childMemo(c, parent, todayStr) {
   const fm = ['---', `captured_at: ${c.captured || todayStr}`, 'source: auto', `concept: ${c.concept}`];
@@ -25,6 +51,7 @@ function childMemo(c, parent, todayStr) {
   fm.push('---', '');
   const lines = [`질문: ${c.question || `${c.concept}은(는) 무엇이고 왜 필요한가?`}`];
   if (c.situation) lines.push(`상황 한 줄: ${c.situation}`);
+  lines.push(...confusionLines(c));
   lines.push('환경 한계 작성: 예');
   return fm.join('\n') + '\n' + lines.join('\n') + '\n';
 }
@@ -110,21 +137,23 @@ function run() {
   const state = readJson(statePath, {});
   if (state.date !== todayStr) { state.date = todayStr; state.count = 0; }
   const doneDir = path.join(cfg.autoDir, '_done');
-  let promoted = 0, skipped = 0, held = 0, parents = 0;
+  let promoted = 0, skipped = 0, held = 0, parents = 0, supplemented = 0;
 
   for (const c of cands) {
-    c.concept = sanitize(c.concept, cfg); c.question = sanitize(c.question || '', cfg); c.situation = sanitize(c.situation || '', cfg);
+    for (const f of CAND_FIELDS) c[f] = sanitize(c[f] || '', cfg);
     const canonical = findNode(tax, c.concept);
     if (canonical) c.concept = canonical; // 별칭으로 들어와도 분류표의 대표 이름으로 통일
     const idx = indexConcepts(cfg);
     const memos = pendingMemos(cfg);
-    const note = lookup(idx, c.concept);
-    const memo = pendingGet(memos, c.concept);
+    const { to, note } = routeOf(c, tax, idx, memos);
     let consume = true;
 
-    if (note && ANSWERED.has(note.status)) {
-      log(`건너뜀(이미 정리됨, ${note.status}): ${c.concept}`); skipped++;
-    } else if (memo) {
+    if (to === 'supplement') {
+      addSupplement(note, c, todayStr);
+      log(`보강 제안에 추가(${note.status}): ${c.concept}`); supplemented++;
+    } else if (to === 'skip') {
+      log(`건너뜀(같은 기록이 이미 있거나 근거 없음, ${note.status}): ${c.concept}`); skipped++;
+    } else if (to === 'pending') {
       log(`건너뜀(inbox에 같은 개념 대기 중): ${c.concept}`); skipped++;
     } else if (state.count >= cfg.dailyCap) {
       log(`보류(일일 상한 ${cfg.dailyCap}): ${c.concept}`); held++; consume = false;
@@ -161,7 +190,7 @@ function run() {
   }
 
   if (!DRY) { saveTaxonomy(cfg, tax); ensureDir(cfg.autoDir); writeJson(statePath, state); }
-  log(`\n요약: 승격 ${promoted} · 건너뜀 ${skipped} · 보류 ${held} · 부모 메모 ${parents}${DRY ? ' (dry-run)' : ''}`);
+  log(`\n요약: 승격 ${promoted} · 보강 제안 ${supplemented} · 건너뜀 ${skipped} · 보류 ${held} · 부모 메모 ${parents}${DRY ? ' (dry-run)' : ''}`);
 }
 
 run();

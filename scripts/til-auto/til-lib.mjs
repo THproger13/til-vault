@@ -52,6 +52,9 @@ export function parseNote(text) {
       data[k[1]] = items.length ? items : '';
       continue;
     }
+    if (v.startsWith('"')) { // JSON 형식으로 저장한 값 (따옴표·#·대괄호가 들어 있어도 그대로 복원)
+      try { data[k[1]] = JSON.parse(v); continue; } catch { /* 아래 규칙으로 */ }
+    }
     if (v.startsWith('[') && v.endsWith(']')) {
       data[k[1]] = v.slice(1, -1).split(/,(?![^\[]*\]\])/).map((s) => s.trim()).filter(Boolean);
     } else {
@@ -64,7 +67,7 @@ export const linkNames = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(stripL
 
 function fmValue(v) {
   const s = String(v ?? '');
-  return /[:#]|^\s|\s$/.test(s) ? JSON.stringify(s) : s;
+  return /[:#"]|^[\s\[\-]|\s$/.test(s) ? JSON.stringify(s) : s;
 }
 export function buildNote(data, body) {
   const fm = Object.entries(data).map(([k, v]) => `${k}: ${fmValue(v)}`).join('\n');
@@ -83,6 +86,8 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function sanitize(text, cfg) {
   let out = String(text ?? '');
   out = out.replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '<호스트 IP>');
+  out = out.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<이메일>');
+  out = out.replace(/\b(sk-|ghp_|github_pat_|xox[bp]-|AKIA)[\w-]{8,}/g, '<비밀값>');
   out = out.replace(/(password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]\s*\S+/gi, '$1=<비밀값>');
   // 긴 단어부터 치환해야 "ontactedu.co.kr"이 "ontactedu"에 먼저 잘리지 않는다
   for (const w of loadForbiddenWords(cfg).filter((x) => !/^\d+\.\d+\.$/.test(x)).sort((a, b) => b.length - a.length)) {
@@ -152,3 +157,22 @@ export function pendingMemos(cfg) {
   return map;
 }
 export const pendingGet = (map, name) => map.get(norm(name)) || null;
+
+// ---------- 후보가 볼트의 어디로 갈지 (게이트와 시험 모드가 같은 규칙을 쓴다) ----------
+export const ANSWERED = new Set(['draft', 'reviewed', 'blog', 'drafted', 'published']);
+// 노트에 같은 근거가 이미 적혀 있는가 (복습 기록 포함). 짧은 말은 우연히 겹치므로 근거 줄만 본다.
+function alreadyNoted(note, evidence) {
+  const t = fs.readFileSync(note.path, 'utf8');
+  return t.includes(`근거 (내 말): ${evidence}`) || (evidence.length >= 10 && t.includes(evidence));
+}
+// 반환: { to: 'inbox' | 'supplement' | 'pending' | 'skip', name, note }
+export function routeOf(c, tax, idx, memos) {
+  const name = findNode(tax, c.concept) || c.concept;
+  const note = lookup(idx, name);
+  if (note && ANSWERED.has(note.status)) return { to: c.evidence && !alreadyNoted(note, c.evidence) ? 'supplement' : 'skip', name, note };
+  if (pendingGet(memos, name)) return { to: 'pending', name, note };
+  return { to: 'inbox', name, note };
+}
+
+// 후보의 공통 필드. 순서대로 후보 파일에 쓴다.
+export const CAND_FIELDS = ['kind', 'concept', 'question', 'situation', 'prior', 'actual', 'evidence', 'parent', 'domain'];

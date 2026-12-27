@@ -1,0 +1,4 @@
+{"type": "user", "timestamp": "2026-10-23T09:00:00.000Z", "message": {"role": "user", "content": "dlq 란 ?? dead letter que 처리가 안된 메세지 큐 운영상 문제 발생할 시나리오"}}
+{"type": "assistant", "timestamp": "2026-10-23T09:01:00.000Z", "message": {"role": "assistant", "content": "DLQ(Dead Letter Queue)는 처리되지 못한 메시지가 DLX를 거쳐 모이는 일반 큐입니다. 그럼 확인해 볼게요. 메시지가 DLQ로 가는 경우는 언제일까요?"}}
+{"type": "user", "timestamp": "2026-10-23T09:02:00.000Z", "message": {"role": "user", "content": "소비자(WAS)가 처리 중 죽으면 처리 중이던 메시지가 사라지는 것을 막는다."}}
+{"type": "assistant", "timestamp": "2026-10-23T09:03:00.000Z", "message": {"role": "assistant", "content": "그 역할은 DLQ가 아니라 수동 ack가 합니다. 수동 ack에서 ack 안 된 메시지는 연결이 끊기면 큐로 다시 전달됩니다. DLQ로 가는 경우는 requeue=false 거절, TTL 만료, 큐 길이 초과, 재전달 한도 초과입니다."}}

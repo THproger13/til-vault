@@ -16,3 +16,6 @@ desktop.ini
 .til-auto/_queue/
 .til-auto/_queue_done/
 .til-auto/_capture.log
+.til-auto/_scan-state.json
+# 스캔 시험 결과
+.til-auto/_trial/

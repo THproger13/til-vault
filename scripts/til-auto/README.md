@@ -3,7 +3,7 @@
 ## 파일 위치
 ```
 til-vault/
-├─ scripts/til-auto/        til-lib / til-capture / til-gate / til-bootstrap-taxonomy .mjs, til.config.json
+├─ scripts/til-auto/        til-lib / til-scan / til-capture / til-gate / til-bootstrap-taxonomy .mjs, til.config.json
 ├─ config/taxonomy.json     분류표 (bootstrap이 기존 part_of로 생성, 이후 사람이 고쳐도 됨)
 ├─ config/infra-profile.md  내 환경·제약 (직접 채우기)
 └─ .til-auto/               후보·큐 (자동 생성, 숨김 폴더라 Obsidian에 안 보임)
@@ -13,14 +13,23 @@ Node 18 이상만 있으면 됩니다. 외부 패키지는 없습니다.
 ## 설치
 1. `node scripts/til-auto/til-bootstrap-taxonomy.mjs` 로 분류표 초안을 만듭니다(한 번만).
 2. `config/infra-profile.md` 의 `[내가 채움]` 을 채우고 틀린 줄을 고칩니다.
-3. 업무용 PC·맥북의 `~/.claude/settings.json` hooks 에 `scripts/til-auto/settings-hook-example.json` 을 병합합니다. 경로는 PC마다 볼트 위치로 바꿉니다.
+3. Claude Code 세션은 `til-scan.mjs`로 훑습니다(아래 "스캔"). PC마다 따로 실행합니다. 세션 종료 훅(`settings-hook-example.json`)은 세션을 열어 두면 동작하지 않으므로 쓰지 않습니다. 스캔과 훅을 함께 켜지 않습니다.
 4. 채팅은 `scripts/til-auto/chat-instructions.md` 의 "지침 본문"을 프로젝트 지침에 붙여 넣습니다.
 5. 저녁 답변(`evening-answer`)이 0단계로 `node scripts/til-auto/til-gate.mjs` 를 실행합니다(스킬에 반영됨).
 
+## 스캔 (2026-12-27~, 시험 중)
+뽑는 기준: **어떤 상황에서 어떤 개념을 헷갈렸거나(헷갈림) 아예 몰랐는지(모름)**. 애매하면 모름. 근거가 실제 내 말에 없으면 코드가 버립니다.
+
+- `node scripts/til-auto/til-scan.mjs --list --days 30`: 대상 세션과 예상 호출 수만 보기 (토큰 안 씀)
+- `node scripts/til-auto/til-scan.mjs --trial --days 30`: 시험. `.til-auto/_trial/`에 결과표만 만들고 inbox·노트는 그대로 (최근 세션 20개까지, `--limit`로 조정)
+- `node scripts/til-auto/til-scan.mjs --trial --days 90 --export <conversations.json>`: claude.ai 데이터 내보내기로 채팅 시험
+- `node scripts/til-auto/til-scan.mjs`: 실제 실행. 지난번 이후 새 대화만 읽음
+- 시험용 DLQ 대화: `fixtures/README.md`
+
 ## 흐름
-1. 세션 종료 → 훅이 큐에 넣고 백그라운드에서 `claude -p --model haiku` 로 개념 후보 추출 → `.til-auto/` 에 후보 md (채팅은 Claude가 같은 형식으로 직접 씀)
+1. 스캔이 `claude -p --model haiku` 로 후보 추출 → `.til-auto/` 에 후보 md (채팅은 Claude가 같은 형식으로 직접 씀)
 2. 저녁 답변 0단계에서 게이트가 후보를 검사
-   - 이미 정리된 개념(draft 이상)은 건너뜀. 씨앗은 답 노트로 키우도록 메모를 만듦
+   - 이미 정리된 개념(draft 이상)은 본문을 두고 그 노트의 "## 보강 제안"에 추가(같은 기록이 있으면 건너뜀). 씨앗은 답 노트로 키우도록 메모를 만듦
    - 새 개념은 분류표에 등록하고 `00-inbox/YYYY-MM-DD-개념.md` 메모 생성(`질문`, `상황 한 줄`, `환경 한계 작성: 예`)
    - 허브(부모)가 새 것이거나 씨앗이면 부모 메모 생성, 대기 중인 부모 메모가 있으면 하위 개념 추가, 이미 정리된 부모는 건드리지 않음(답 작성 때 part_of로 연결)
    - 하루 상한(기본 5개) 초과분은 `.til-auto/` 에 남겨 다음 날로

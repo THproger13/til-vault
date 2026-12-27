@@ -7,6 +7,10 @@
 
 - [[메시지 큐]] — 묶음 노트(hub). RabbitMQ 큐 개요, 하위 DLQ와 다음에 볼 개념 지도 (draft)
 - [[DLQ]] — DLX를 거쳐 처리 못 한 메시지가 모이는 일반 큐. 4가지 경우, DLX 없으면 조용히 버려짐, 4.0 quorum 기본 delivery-limit 20 등 운영 시나리오. 소비자 장애 대비는 수동 ack. Spring AMQP 기본값(AUTO + requeue)의 무한 재전달 함정 예제 (draft)
+- [[RabbitMQ ack 모드]] — Spring `AUTO`는 RabbitMQ의 수동 ack. 소비자가 죽으면 큐로 돌아감. `MANUAL`은 예외 때 응답이 없어 멈출 수 있음 (drafted)
+- [[DLX]] — 처리 못 한 메시지를 다시 받는 평범한 교환기. 없으면 조용히 버려짐, 정책 지정 권장 (drafted)
+- [[quorum 큐]] — 여러 서버에 복제. 재전달 한도 기본 20, 4.3부터 basic.nack는 세지 않음 (drafted)
+- [[publisher confirms]] — 브로커가 생산자에게 주는 확인. 받아 줄 큐가 없어도 ack가 오므로 mandatory와 함께 검사 (drafted)
 - [[리눅스 파일시스템]] — 묶음 노트(hub). 트리 하나와 여러 장치를 잇는 마운트 개요, 하위 개념 지도 (draft)
 - [[리눅스 디렉토리와 물리 디스크]] — 디렉토리 트리와 장치를 잇는 마운트, du·df·findmnt·lsblk가 보는 층의 차이, df·du 불일치 원인 (draft)
 - [[네트워크와 방화벽]] — 묶음 노트(hub). 서비스 문제와 방화벽 문제를 가르는 개요, 하위 개념 지도 (draft)
@@ -34,12 +38,8 @@
 ### 씨앗 (연관 개념, 아직 질문 전)
 
 #### 메시지 큐
-- [[RabbitMQ ack 모드]] — 씨앗. 소비자가 처리 완료를 알리는 방식. 소비자 장애 대비는 수동 ack (unexplored)
-- [[DLX]] — 씨앗. 처리 못 한 메시지를 다시 받는 교환기. 여기 묶인 큐가 DLQ (unexplored)
 - [[메시지 TTL]] — 씨앗. 메시지가 큐에 머물 수 있는 최대 시간 (unexplored)
 - [[큐 길이 제한]] — 씨앗. 큐에 쌓을 수 있는 개수·용량 상한과 넘칠 때 동작 (unexplored)
-- [[quorum 큐]] — 씨앗. Raft로 여러 노드에 복제되는 내구성 큐 (unexplored)
-- [[publisher confirms]] — 씨앗. 브로커가 메시지를 안전하게 받았다고 생산자에게 알려 주는 확인 (unexplored)
 - [[재시도 큐 패턴]] — 씨앗. TTL 대기 큐 + DLX로 일정 시간 뒤 다시 처리하는 구성 (unexplored)
 
 #### 리눅스 파일시스템

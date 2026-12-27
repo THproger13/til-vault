@@ -6,7 +6,7 @@ tags:
   - check
 status: drafted
 drafted_at: 2026-11-05
-draft_path: "20-posts/drafts/2026-11-05-rabbitmq-dlq-operations.md"
+draft_path: "20-posts/drafts/2026-12-28-rabbitmq-dlq-1-concept.md"
 sensitivity: public
 post_format: long
 cards: true
@@ -141,3 +141,9 @@ flowchart LR
   - `### 왜 필요한가`: 처리할 수 없는 메시지는 다시 넣으면 끝없이 돌고 버리면 유실되므로, 따로 모아 둘 곳이 필요하다. ([Consumer Acknowledgements](https://www.rabbitmq.com/docs/confirms))
   - DLX·DLQ 선언 예제(주문 예시 `order.queue`·`order.dlx`·`order.dlq`): `QueueBuilder.durable("order.queue").deadLetterExchange("order.dlx")` + `FanoutExchange` + 바인딩. ([Spring AMQP: QueueBuilder](https://docs.spring.io/spring-amqp/api/org/springframework/amqp/core/QueueBuilder.html))
   - 정책 지정 명령 `rabbitmqctl set_policy … --apply-to queues`: 문서에서 직접 확인 필요. ([DLX](https://rabbitmq.com/docs/dlx))
+- 2026-12-28: DLQ 글을 세 편으로 나눠 다시 쓰면서 확인한 내용이다. 이 노트 본문에는 아직 없다.
+  - "소비자 장애 대비는 수동 ack"의 수동 ack는 RabbitMQ 기준이다. Spring 기본값 `AUTO`도 여기에 들어간다. ([[RabbitMQ ack 모드]])
+  - 예외가 나면 "무한 재전달"되는 것은 classic 큐 기준이다. quorum 큐는 4.0~4.2에서 기본 20회로 끊기고, 4.3부터는 `basic.nack`를 세지 않아 다시 끝없이 돌 수 있다. ([[quorum 큐]], [Quorum Queues](https://www.rabbitmq.com/docs/quorum-queues))
+  - 같은 메시지가 소비자를 반복해서 죽이면 quorum 큐의 한도를 넘어 DLQ로 갈 수 있다. ([Quorum Queues](https://www.rabbitmq.com/docs/quorum-queues))
+  - 정책 지정 명령은 문서에서 확인했다. ([DLX](https://www.rabbitmq.com/docs/4.1/dlx))
+  - 초안: 1편 `20-posts/drafts/2026-12-28-rabbitmq-dlq-1-concept.md`, 2편 `20-posts/drafts/2026-12-28-rabbitmq-dlq-2-operations.md`, 3편 `20-posts/drafts/2026-12-28-rabbitmq-dlq-3-publisher.md`

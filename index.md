@@ -14,6 +14,9 @@
 - [[방화벽 확인 도구 ping·nc·tcpdump 차이]] — ping은 ICMP라 포트 방화벽을 못 봄, nc -zv는 TCP 포트 연결 결과, tcpdump는 한 지점에서 SYN 도착·응답 관찰. 공통 키워드 표 (draft)
 - [[프록시 뒤에서 클라이언트 실 IP 전달]] — 프록시마다 TCP 출발지가 바뀌므로 원래 IP는 XFF로 넘기고, 신뢰 프록시가 덧붙인 값만 읽음. 맨 앞 값 위조, nginx realip 모듈(기본 빌드 아님) (draft)
 - [[Podman과 Docker 엔진 차이]] — compose 파일은 같고 엔진이 다름. dockerd 데몬 vs 데몬 없음(conmon), docker.sock → podman.sock 링크, 재부팅 재시작(4.9는 always만), 저장소·rootless·로그 드라이버 차이, RHEL 8 패키지 충돌 (draft)
+- [[컨테이너 엔진]] — 서버 한 대에서 이미지·컨테이너·로그를 관리하는 프로그램. 실제 실행은 OCI 런타임, 여러 서버는 쿠버네티스가 맡음 (draft)
+- [[컨테이너 오케스트레이션]] — 여러 서버의 배치·복구·교체를 자동으로 하는 일. 쿠버네티스는 순서가 아니라 원하는 상태를 맞춤 (draft)
+- [[쿠버네티스]] — 도커와 층이 다름. 비교 대상은 서버마다 compose. 이득은 배치·교체·복구 단계, 대가는 컨트롤 플레인 최소 3대(HA)와 etcd 백업. 자동 롤백은 없음 (draft)
 - [[KV 캐시]] — 처리한 토큰의 K·V를 저장해 재계산을 없애는 메모리. 크기가 요청 수·토큰 수에 비례. vLLM은 공용 블록, Ollama는 슬롯 × 컨텍스트로 잡음 (draft)
 - [[vLLM과 Ollama 동시성 차이]] — vLLM은 스텝마다 토큰 예산으로 배치를 다시 짜고 모자라면 preemption, Ollama는 슬롯(기본 1)과 큐. 작동 과정별 표 (draft)
 - [[vLLM과 Ollama 설정값과 튜닝]] — max-num-batched-tokens 등 설정값 의미와 증상별 조치, ITL·TTFT 맞바꿈, Ollama는 NUM_PARALLEL × CONTEXT_LENGTH 메모리 (draft)
@@ -61,12 +64,14 @@
 - [[pcap 필터 표현식]] — 씨앗. tcpdump가 볼 패킷을 고르는 문법 (unexplored)
 
 #### 컨테이너
-- [[컨테이너 엔진]] — 씨앗. 이미지를 받아 두고 컨테이너를 만들어 실행·관리하는 프로그램. Docker 엔진·Podman (unexplored)
 - [[데몬]] — 씨앗. 백그라운드에서 계속 도는 서비스 프로세스. dockerd (unexplored)
 - [[OCI 런타임]] — 씨앗. 컨테이너를 실제로 만드는 맨 아래 층(runc, crun) (unexplored)
 - [[유닉스 도메인 소켓]] — 씨앗. 파일 경로를 주소로 쓰는 같은 머신 안 통신. docker.sock (unexplored)
 - [[OverlayFS]] — 씨앗. 이미지 레이어(lower) 위에 쓰기 층(upper)을 겹쳐 merged로 보여 줌 (unexplored)
 - [[rootless 컨테이너]] — 씨앗. 일반 계정으로 띄우는 컨테이너. 계정마다 저장소가 따로 (unexplored)
+- [[컨트롤 플레인]] — 씨앗. 클러스터 전체의 결정을 내리는 관리용 구성 요소 (unexplored)
+- [[파드]] — 씨앗. 쿠버네티스가 띄우고 지우는 단위 (unexplored)
+- [[롤링 업데이트]] — 씨앗. 새 버전으로 조금씩 바꿔 끼우는 배포 방식 (unexplored)
 - [[conmon]] — 씨앗. Podman 컨테이너마다 붙는 감시 프로세스. 로그·종료 코드 (unexplored)
 
 #### LLM 서빙

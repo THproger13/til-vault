@@ -7,7 +7,7 @@
  * 노트 속성(자동 계산): review_count, accuracy, last_reviewed, next_review
  */
 const obsidian = require("obsidian");
-const { Plugin, Modal, Notice, TFile } = obsidian;
+const { Plugin, Modal, Notice, TFile, Menu } = obsidian;
 
 const CONCEPT_FOLDER = "10-concepts/";
 const CARD_HEADING = /^##\s+복습 카드\s*$/;
@@ -15,7 +15,52 @@ const CLOZE_RE = /==([^=]+?)==/g;
 const SCHED_RE = /\s*<!--til:(\d{4}-\d{2}-\d{2}),(\d+),(\d+),(\d+)-->\s*$/;
 const INTERVALS = [1, 3, 7, 14, 30];
 
+/*
+ * 상태 드롭다운: 폴더별로 고를 수 있는 status 값.
+ * auto: true 는 보통 작업·스킬이 바꾸는 값 (메뉴 아래쪽에 따로 보여 준다).
+ * 값을 바꾸거나 더하려면 여기만 고친다.
+ */
+const STATUS_SETS = [
+  {
+    folder: "20-posts/",
+    options: [
+      { value: "draft", label: "초안, 검수 전" },
+      { value: "approved", label: "검수 끝, velog에 올려도 됨" },
+      { value: "uploaded", label: "velog에 비공개로 있음", auto: true },
+      { value: "published", label: "공개됨", auto: true },
+    ],
+  },
+  {
+    folder: "10-concepts/",
+    options: [
+      { value: "draft", label: "답 노트, 복습 중" },
+      { value: "blog", label: "블로그 초안 만들기" },
+      { value: "unexplored", label: "씨앗", auto: true },
+      { value: "reviewed", label: "말로 복습 통과", auto: true },
+      { value: "drafted", label: "초안 만들어짐", auto: true },
+      { value: "published", label: "공개됨", auto: true },
+    ],
+  },
+  {
+    folder: "40-demand/",
+    options: [
+      { value: "candidate", label: "후보" },
+      { value: "testing", label: "실험 중" },
+      { value: "building", label: "만드는 중" },
+      { value: "killed", label: "접음" },
+    ],
+  },
+];
+const STATUS_VALUE_SELECTOR = '.metadata-property[data-property-key="status"] .metadata-property-value';
+
 /* ---------- 순수 함수 (테스트 대상) ---------- */
+
+/** 이 경로의 노트에서 고를 수 있는 상태값. 없으면 null */
+function statusOptions(path) {
+  const p = String(path).replace(/^life\//, "");
+  const set = STATUS_SETS.find((x) => p.startsWith(x.folder));
+  return set ? set.options : null;
+}
 
 function today() {
   return fmtDate(new Date());
@@ -366,6 +411,20 @@ class TilReviewPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "change-status",
+      name: "이 노트의 상태 바꾸기 (status)",
+      checkCallback: (checking) => {
+        const f = this.app.workspace.getActiveFile();
+        if (!this.hasStatus(f)) return false;
+        if (!checking) this.openStatusMenu(f, { x: window.innerWidth / 2 - 120, y: window.innerHeight / 4 });
+        return true;
+      },
+    });
+    // 속성 창의 status 값을 누르면 글자 입력 대신 목록을 연다
+    this.watchStatusClicks(document);
+    this.registerEvent(this.app.workspace.on("window-open", (_w, win) => this.watchStatusClicks(win.document)));
+
     this.app.workspace.onLayoutReady(() => this.refreshStatus());
     this.registerEvent(this.app.vault.on("modify", (f) => this.isConcept(f) && this.scheduleRefresh()));
     this.registerInterval(window.setInterval(() => this.refreshStatus(), 30 * 60 * 1000));
@@ -449,6 +508,71 @@ class TilReviewPlugin extends Plugin {
     });
   }
 
+  hasStatus(f) {
+    return f instanceof TFile && f.extension === "md" && !!statusOptions(f.path);
+  }
+
+  watchStatusClicks(doc) {
+    const handle = (e, open) => {
+      if (e.button !== 0) return;
+      const el = e.target && e.target.closest ? e.target.closest(STATUS_VALUE_SELECTOR) : null;
+      if (!el) return;
+      const file = this.fileForElement(el);
+      if (!this.hasStatus(file)) return; // 다른 폴더의 노트는 원래대로 글자 입력
+      e.preventDefault();
+      e.stopPropagation();
+      if (!open) return;
+      const box = el.getBoundingClientRect();
+      this.openStatusMenu(file, { x: box.left, y: box.bottom }, doc);
+    };
+    this.registerDomEvent(doc, "mousedown", (e) => handle(e, false), { capture: true });
+    this.registerDomEvent(doc, "click", (e) => handle(e, true), { capture: true });
+  }
+
+  /** 누른 속성 칸이 들어 있는 창의 노트 (화면을 나눠 쓸 때 다른 노트를 고치지 않도록) */
+  fileForElement(el) {
+    let file = null;
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const v = leaf.view;
+      if (v && v.containerEl && v.containerEl.contains(el) && v.file) file = v.file;
+    });
+    return file || this.app.workspace.getActiveFile();
+  }
+
+  openStatusMenu(file, pos, doc) {
+    const options = statusOptions(file.path);
+    const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+    const current = fm.status;
+    const menu = new Menu();
+    const add = (o) =>
+      menu.addItem((item) =>
+        item
+          .setTitle(`${o.value} · ${o.label}`)
+          .setChecked(o.value === current)
+          .onClick(() => this.setStatus(file, o.value, current))
+      );
+    options.filter((o) => !o.auto).forEach(add);
+    const auto = options.filter((o) => o.auto);
+    if (auto.length) {
+      menu.addSeparator();
+      menu.addItem((item) => item.setTitle("아래는 보통 자동으로 바뀌는 값").setDisabled(true));
+      auto.forEach(add);
+    }
+    menu.showAtPosition(pos, doc);
+  }
+
+  async setStatus(file, value, current) {
+    if (value === current) return;
+    if (value === "blog") {
+      await this.markBlog(file);
+      return;
+    }
+    await this.app.fileManager.processFrontMatter(file, (f) => {
+      f.status = value;
+    });
+    new Notice(`status: ${value}`);
+  }
+
   async markBlog(file) {
     const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
     if (fm.sensitivity === "internal") {
@@ -476,4 +600,5 @@ module.exports._pure = {
   suggestInterval,
   addDays,
   isDue,
+  statusOptions,
 };

@@ -1,6 +1,6 @@
 ---
 title: "[테스트] velog 업로드 점검"
-status: uploaded
+status:
 source_notes: []
 post_format: short
 created_at: 2026-12-28

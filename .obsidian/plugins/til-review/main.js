@@ -7,7 +7,7 @@
  * 노트 속성(자동 계산): review_count, accuracy, last_reviewed, next_review
  */
 const obsidian = require("obsidian");
-const { Plugin, Modal, Notice, TFile, Menu } = obsidian;
+const { Plugin, Modal, Notice, TFile, Menu, ItemView } = obsidian;
 
 const CONCEPT_FOLDER = "10-concepts/";
 const CARD_HEADING = /^##\s+복습 카드\s*$/;
@@ -379,10 +379,367 @@ function renderInline(parent, text) {
   }
 }
 
+/* ---------- 홈 화면·노트 안내: 순수 함수 (테스트 대상) ---------- */
+
+const HOME_VIEW = "til-home";
+const UPLOAD_PHRASE = "승인된 글 올려줘";
+const TOKEN_WARN_DAYS = 23; // 복사한 velog 토큰은 짧으면 23일 뒤에 만료된다
+
+function stripFrontmatter(content) {
+  return content.replace(/^---\n[\s\S]*?\n---\n/, "");
+}
+
+/** 초안에서 아직 채우지 않은 것. 맨 위 "발행 전 확인" 인용은 올릴 때 빠지므로 세지 않는다 */
+function draftTodos(content) {
+  const body = stripFrontmatter(content)
+    .split("\n")
+    .filter((l) => !/^>\s*발행 전 확인/.test(l))
+    .join("\n");
+  const count = (re) => (body.match(re) || []).length;
+  const write = count(/\[직접 작성\]/g);
+  const version = count(/버전 확인 필요/g);
+  const todos = [];
+  if (write) {
+    const lines = body.split("\n");
+    let heading = "";
+    for (const l of lines) {
+      if (/^##\s/.test(l)) heading = l.replace(/^##\s+/, "");
+      if (l.includes("[직접 작성]")) break;
+    }
+    todos.push(heading ? `"${heading}" 직접 쓰기` : "[직접 작성] 채우기");
+    if (write > 1) todos[0] += ` 외 ${write - 1}곳`;
+  }
+  if (version) todos.push(`예제 버전 확인 ${version}곳`);
+  if (!/```mermaid|!\[/.test(body)) todos.push("도표 넣기");
+  return { todos, size: write + version };
+}
+
+/** 2026-12-28 → 2026-W53 (ISO 주차) */
+function isoWeek(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const start = Date.UTC(t.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((t.getTime() - start) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function mondayOf(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const day = new Date(y, m - 1, d).getDay() || 7;
+  return addDays(dateStr, 1 - day);
+}
+
+/** 퀘스트 파일에서 첫 소제목 앞의 체크박스만 뽑는다 */
+function questItems(content) {
+  const out = [];
+  for (const line of stripFrontmatter(content).split("\n")) {
+    if (/^##\s/.test(line)) break;
+    const m = line.match(/^- \[( |x|X)\] (.+)$/);
+    if (m) out.push({ line, done: m[1] !== " ", text: m[2] });
+  }
+  return out;
+}
+
+function questionMemo(question, situation, date) {
+  return `---\ncaptured_at: ${date}\nsource: question\n---\n\n질문: ${question}\n상황 한 줄: ${situation || ""}\n`;
+}
+
+function questionFileName(question, date) {
+  const name = question
+    .normalize("NFC")
+    .replace(/[\\/:*?"<>|#^[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 30)
+    .trim()
+    .replace(/\.+$/, "");
+  return `${date}-${name || "질문"}`;
+}
+
+/** 지금 할 일 하나를 고른다 */
+function pickNext(d) {
+  if (d.tokenDaysLeft !== null && d.tokenDaysLeft <= 3) return { kind: "token" };
+  if (d.posts.uploaded.length) return { kind: "uploaded", post: d.posts.uploaded[0] };
+  if (d.posts.approved.length) return { kind: "approved", count: d.posts.approved.length };
+  if (d.posts.draft.length) {
+    const post = d.posts.draft[0];
+    return { kind: post.todos.length ? "write" : "check", post };
+  }
+  if (d.due) return { kind: "review" };
+  return { kind: "ask" };
+}
+
+function isVelogUrl(v) {
+  return typeof v === "string" && v.startsWith("https://velog.io/");
+}
+
+function daysBetween(from, to) {
+  const f = (s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((f(to) - f(from)) / 86400000);
+}
+
+/* ---------- 홈 화면 ---------- */
+
+class HomeView extends ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.seq = 0;
+    this.question = "";
+    this.situation = "";
+  }
+
+  getViewType() {
+    return HOME_VIEW;
+  }
+
+  getDisplayText() {
+    return "홈";
+  }
+
+  getIcon() {
+    return "home";
+  }
+
+  async onOpen() {
+    this.contentEl.addClass("til-home");
+    await this.refresh(true);
+  }
+
+  isTyping() {
+    const a = this.contentEl.ownerDocument.activeElement;
+    return !!a && this.contentEl.contains(a) && a.matches("input[type=text]");
+  }
+
+  async refresh(force) {
+    if (!force && this.isTyping()) return; // 질문을 쓰는 중에는 화면을 다시 그리지 않는다
+    const seq = ++this.seq;
+    const data = await this.plugin.homeData();
+    if (seq !== this.seq) return;
+    this.draw(data);
+  }
+
+  draw(d) {
+    const root = this.contentEl;
+    const top = root.scrollTop;
+    root.empty();
+    const page = root.createDiv({ cls: "til-home-page" });
+    this.drawNext(page, d);
+    const grid = page.createDiv({ cls: "til-home-grid" });
+    const left = grid.createDiv();
+    const right = grid.createDiv();
+    this.drawPosts(left, d);
+    this.drawAsk(right, d);
+    this.drawReview(right, d);
+    this.drawWeek(right, d);
+    this.drawFoot(page);
+    root.scrollTop = top;
+  }
+
+  section(parent, title, note) {
+    const s = parent.createDiv({ cls: "til-home-section" });
+    const h = s.createDiv({ cls: "til-home-title" });
+    h.createEl("h4", { text: title });
+    if (note) h.createSpan({ text: note });
+    return s;
+  }
+
+  button(parent, text, onClick, primary) {
+    const b = parent.createEl("button", { text, cls: primary ? "mod-cta" : "" });
+    b.onclick = onClick;
+    return b;
+  }
+
+  drawNext(parent, d) {
+    const n = pickNext(d);
+    const box = parent.createDiv({ cls: "til-home-next" });
+    box.createDiv({ cls: "til-home-kicker", text: "지금 할 일" });
+    const title = box.createEl("h2");
+    const sub = box.createDiv({ cls: "til-home-sub" });
+    const act = box.createDiv({ cls: "til-home-actions" });
+    const p = this.plugin;
+    if (n.kind === "token") {
+      title.setText("velog 토큰 바꾸기");
+      sub.setText("곧 만료돼서 글을 올릴 수 없게 돼요. Claude Code의 /plugin → Velog → Configure options에서 바꿔요.");
+      this.button(act, "오늘 바꿨어요", () => p.markTokenRenewed(), true);
+    } else if (n.kind === "uploaded") {
+      title.setText("velog에서 확인하고 공개하기");
+      sub.setText(n.post.title);
+      if (n.post.url) this.button(act, "velog에서 열기", () => window.open(n.post.url), true);
+      this.button(act, "\"공개했어\" 복사", () => p.copy("공개했어"));
+    } else if (n.kind === "approved") {
+      title.setText(`검수 끝난 글 ${n.count}편 올리기`);
+      sub.setText(`맥북 Claude Code에서 "${UPLOAD_PHRASE}"라고 하면 비공개로 올라가요.`);
+      this.button(act, "문구 복사", () => p.copy(UPLOAD_PHRASE), true);
+    } else if (n.kind === "write") {
+      title.setText(n.post.todos[0]);
+      sub.setText(n.post.title);
+      this.button(act, "이어서 쓰기", () => p.openAtTodo(n.post.file), true);
+    } else if (n.kind === "check") {
+      title.setText("초안 읽고 검수하기");
+      sub.setText(n.post.title);
+      this.button(act, "글 열기", () => p.openFile(n.post.file), true);
+    } else if (n.kind === "review") {
+      title.setText("빈칸 복습 5장");
+      sub.setText("짧게 5장만 풀어요.");
+      this.button(act, "시작", () => p.reviewDue(5), true);
+    } else {
+      title.setText("오늘 헷갈렸던 것 하나 적기");
+      sub.setText("한 줄이면 돼요. 저녁에 답이 붙어요.");
+      this.button(act, "질문 쓰기", () => this.focusAsk(), true);
+    }
+  }
+
+  drawPosts(parent, d) {
+    const total = d.posts.draft.length + d.posts.approved.length + d.posts.uploaded.length;
+    const s = this.section(parent, "블로그 글", total ? `${total}편 진행 중` : "");
+    const group = (name, list, empty) => {
+      s.createDiv({ cls: "til-home-group", text: `${name} ${list.length}` });
+      if (!list.length) {
+        s.createDiv({ cls: "til-home-empty", text: empty });
+        return;
+      }
+      for (const post of list) {
+        const row = s.createEl("button", { cls: "til-home-row" });
+        row.createDiv({ cls: "til-home-row-title", text: post.title });
+        row.createDiv({ cls: "til-home-row-note", text: post.note });
+        row.onclick = () => this.plugin.openFile(post.file);
+      }
+    };
+    group("검수할 초안", d.posts.draft, "없어요. 개념 노트의 status를 blog로 바꾸면 저녁에 초안이 생겨요.");
+    group("올릴 글", d.posts.approved, "초안의 status를 approved로 바꾸면 여기로 와요.");
+    group("공개할 글", d.posts.uploaded, "velog에 비공개로 올라간 글이 여기 보여요.");
+    if (d.blogWaiting) {
+      s.createDiv({ cls: "til-home-empty", text: `다음 저녁 작업이 초안을 쓸 노트 ${d.blogWaiting}개` });
+    }
+    if (d.replaced) {
+      s.createDiv({ cls: "til-home-empty", text: `새 버전으로 대체된 초안 ${d.replaced}편은 숨겼어요` });
+    }
+  }
+
+  drawAsk(parent, d) {
+    const s = this.section(parent, "빠른 질문", d.inbox ? `답변 대기 ${d.inbox}개` : "");
+    const q = s.createEl("input", { type: "text", cls: "til-home-input til-home-question" });
+    q.placeholder = "헷갈렸던 것 한 줄";
+    q.value = this.question;
+    q.oninput = () => (this.question = q.value);
+    const c = s.createEl("input", { type: "text", cls: "til-home-input" });
+    c.placeholder = "어떤 상황이었는지 (선택)";
+    c.value = this.situation;
+    c.oninput = () => (this.situation = c.value);
+    const save = async () => {
+      const text = this.question.trim();
+      if (!text) {
+        q.focus();
+        return;
+      }
+      if (this.saving) return;
+      this.saving = true;
+      try {
+        await this.plugin.saveQuestion(text, this.situation.trim());
+        this.question = "";
+        this.situation = "";
+        await this.refresh(true);
+      } catch (e) {
+        new Notice(`저장하지 못했어요: ${e.message}`);
+      } finally {
+        this.saving = false;
+      }
+    };
+    for (const el of [q, c]) {
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        save();
+      });
+    }
+    this.button(s.createDiv({ cls: "til-home-actions" }), "저장", save);
+    this.askEl = q;
+  }
+
+  focusAsk(text) {
+    if (text) {
+      this.question = text;
+      this.askEl.value = text;
+    }
+    this.askEl.focus();
+  }
+
+  drawReview(parent, d) {
+    const s = this.section(parent, "빈칸 복습", d.due ? `${d.due}장 밀림` : "");
+    if (!d.due) {
+      s.createDiv({ cls: "til-home-empty", text: "오늘 할 카드를 다 풀었어요." });
+      return;
+    }
+    const act = s.createDiv({ cls: "til-home-actions" });
+    this.button(act, "5장만 풀기", () => this.plugin.reviewDue(5));
+    if (d.due > 5) this.button(act, "전부 풀기", () => this.plugin.reviewDue());
+  }
+
+  drawWeek(parent, d) {
+    const s = this.section(parent, "이번 주", d.week);
+    if (d.quest) {
+      for (const item of d.quest.items) {
+        const label = s.createEl("label", { cls: "til-home-check" });
+        const box = label.createEl("input", { type: "checkbox" });
+        box.checked = item.done;
+        box.onchange = () => this.plugin.toggleQuest(d.quest.file, item.line);
+        label.createSpan({ text: item.text.replace(/\*\*/g, "") });
+      }
+      const link = s.createEl("a", { cls: "til-home-link", text: "퀘스트와 글 후보 보기" });
+      link.onclick = () => this.plugin.openFile(d.quest.file);
+    } else {
+      s.createDiv({ cls: "til-home-empty", text: "이번 주 퀘스트 파일이 아직 없어요." });
+    }
+    s.createDiv({
+      cls: "til-home-facts",
+      text: `질문 ${d.activity.asked} · 복습한 노트 ${d.activity.reviewed} · 발행 ${d.activity.published}`,
+    });
+    if (d.tokenDaysLeft !== null) {
+      const row = s.createDiv({ cls: "til-home-facts" });
+      row.createSpan({
+        text:
+          d.tokenDaysLeft > 0
+            ? `velog 토큰 교체까지 ${d.tokenDaysLeft}일 (${d.tokenDue})`
+            : "velog 토큰을 바꿀 때가 됐어요",
+      });
+      if (d.tokenDaysLeft <= 7) {
+        const a = row.createEl("a", { text: "바꿨어요" });
+        a.onclick = () => this.plugin.markTokenRenewed();
+      }
+    }
+  }
+
+  drawFoot(parent) {
+    const f = parent.createDiv({ cls: "til-home-foot" });
+    const link = (text, path) => {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) return;
+      f.createEl("a", { text }).onclick = () => this.plugin.openFile(file);
+    };
+    link("전체 현황", "dashboards/TIL 현황.base");
+    link("개념 목록", "index.md");
+    link("운영 가이드", "docs/볼트 폴더 운영 가이드.md");
+    const label = f.createEl("label");
+    const box = label.createEl("input", { type: "checkbox" });
+    box.checked = this.plugin.settings.homeOnStart;
+    box.onchange = () => this.plugin.saveSettings({ homeOnStart: box.checked });
+    label.createSpan({ text: "켤 때 홈 열기" });
+  }
+}
+
 /* ---------- 플러그인 ---------- */
 
 class TilReviewPlugin extends Plugin {
   async onload() {
+    this.settings = Object.assign({ homeOnStart: true, velogTokenAt: null }, await this.loadData());
+    this.registerView(HOME_VIEW, (leaf) => new HomeView(leaf, this));
+    this.addRibbonIcon("home", "TIL 홈", () => this.openHome());
+    this.addCommand({ id: "open-home", name: "홈 열기", callback: () => this.openHome() });
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addClass("mod-clickable");
     this.statusEl.onclick = () => this.reviewDue();
@@ -425,9 +782,25 @@ class TilReviewPlugin extends Plugin {
     this.watchStatusClicks(document);
     this.registerEvent(this.app.workspace.on("window-open", (_w, win) => this.watchStatusClicks(win.document)));
 
-    this.app.workspace.onLayoutReady(() => this.refreshStatus());
+    this.app.workspace.onLayoutReady(() => {
+      this.refreshStatus();
+      this.updateBanners();
+      if (this.settings.homeOnStart) this.openHome();
+      // 시작할 때 쏟아지는 create 이벤트를 피하려고 화면이 준비된 뒤에 건다
+      for (const ev of ["create", "modify", "delete", "rename"]) {
+        this.registerEvent(this.app.vault.on(ev, () => this.scheduleHome()));
+      }
+      this.registerEvent(this.app.metadataCache.on("changed", () => this.scheduleHome()));
+      this.registerEvent(this.app.workspace.on("file-open", () => this.updateBanners()));
+      this.registerEvent(this.app.workspace.on("layout-change", () => this.updateBanners()));
+    });
     this.registerEvent(this.app.vault.on("modify", (f) => this.isConcept(f) && this.scheduleRefresh()));
     this.registerInterval(window.setInterval(() => this.refreshStatus(), 30 * 60 * 1000));
+  }
+
+  onunload() {
+    document.querySelectorAll(".til-banner").forEach((el) => el.remove());
+    document.querySelectorAll(".til-has-banner").forEach((el) => el.classList.remove("til-has-banner"));
   }
 
   isConcept(f) {
@@ -466,8 +839,9 @@ class TilReviewPlugin extends Plugin {
     this.statusEl.setText(due.length ? `복습 ${due.length}장` : "복습 0장");
   }
 
-  async reviewDue() {
-    const queue = await this.collect(true);
+  async reviewDue(limit) {
+    const all = await this.collect(true);
+    const queue = limit ? all.slice(0, limit) : all;
     if (!queue.length) {
       new Notice("오늘 복습할 카드가 없어요.");
       return;
@@ -573,6 +947,224 @@ class TilReviewPlugin extends Plugin {
     new Notice(`status: ${value}`);
   }
 
+  /* ----- 홈 화면 ----- */
+
+  async saveSettings(patch) {
+    // 다른 기기에서 바뀐 값을 덮어쓰지 않도록 파일을 다시 읽고 고친다
+    this.settings = Object.assign({}, this.settings, await this.loadData(), patch);
+    await this.saveData(this.settings);
+  }
+
+  async markTokenRenewed() {
+    await this.saveSettings({ velogTokenAt: today() });
+    new Notice("오늘 바꾼 것으로 적어 뒀어요.");
+    this.refreshHome(true);
+  }
+
+  async copy(text) {
+    await navigator.clipboard.writeText(text);
+    new Notice(`복사했어요: ${text}`);
+  }
+
+  frontmatter(file) {
+    return (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+  }
+
+  async openFile(file) {
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.openFile(file);
+    return leaf;
+  }
+
+  /** 초안을 열고 [직접 작성] 자리로 간다 */
+  async openAtTodo(file) {
+    const leaf = await this.openFile(file);
+    const content = await this.app.vault.cachedRead(file);
+    const line = content.split("\n").findIndex((l) => l.includes("[직접 작성]") && !/^>\s*발행 전 확인/.test(l));
+    if (line >= 0) leaf.view.setEphemeralState({ line });
+  }
+
+  async openHome() {
+    const ws = this.app.workspace;
+    let leaf = ws.getLeavesOfType(HOME_VIEW)[0];
+    if (!leaf) {
+      leaf = ws.getLeaf("tab");
+      await leaf.setViewState({ type: HOME_VIEW, active: true });
+    }
+    await ws.revealLeaf(leaf);
+    ws.setActiveLeaf(leaf, { focus: true });
+    return leaf.view;
+  }
+
+  refreshHome(force) {
+    for (const leaf of this.app.workspace.getLeavesOfType(HOME_VIEW)) {
+      if (leaf.view instanceof HomeView) leaf.view.refresh(force);
+    }
+  }
+
+  scheduleHome() {
+    window.clearTimeout(this._h);
+    this._h = window.setTimeout(() => {
+      this.refreshHome();
+      this.updateBanners();
+    }, 800);
+  }
+
+  async homeData() {
+    const t = today();
+    const monday = mondayOf(t);
+    const md = this.app.vault.getMarkdownFiles();
+    const posts = { draft: [], approved: [], uploaded: [] };
+    let replaced = 0;
+    for (const file of md.filter((f) => f.path.startsWith("20-posts/"))) {
+      const fm = this.frontmatter(file);
+      if (!posts[fm.status]) continue;
+      if (fm.superseded_by) {
+        replaced += 1;
+        continue;
+      }
+      const { todos, size } = draftTodos(await this.app.vault.cachedRead(file));
+      const url = isVelogUrl(fm.velog_url) ? fm.velog_url : null;
+      const note =
+        fm.status === "draft"
+          ? todos.join(" · ") || "다 채웠어요. 읽고 검수하면 돼요"
+          : fm.status === "approved"
+            ? `Claude Code에서 "${UPLOAD_PHRASE}"`
+            : "velog에서 확인하고 공개";
+      posts[fm.status].push({ file, title: String(fm.title || file.basename), todos, size, note, url, created: String(fm.created_at || "") });
+    }
+    // 남은 일이 적은 글, 그다음 최근 글 먼저
+    posts.draft.sort(
+      (a, b) => a.size - b.size || b.created.localeCompare(a.created) || a.file.path.localeCompare(b.file.path)
+    );
+    const concepts = this.conceptFiles().map((f) => this.frontmatter(f));
+    const thisWeek = (v) => !!v && String(v) >= monday && String(v) <= t;
+    const inbox = md.filter((f) => f.path.startsWith("00-inbox/"));
+    const activity = {
+      asked:
+        concepts.filter((c) => thisWeek(c.captured_at) && c.note_type !== "seed").length +
+        inbox.filter((f) => thisWeek(this.frontmatter(f).captured_at)).length,
+      reviewed: concepts.filter((c) => thisWeek(c.last_reviewed)).length,
+      published: md.filter((f) => f.path.startsWith("20-posts/published/") && thisWeek(this.frontmatter(f).published_at)).length,
+    };
+    const week = isoWeek(t);
+    const questFile = this.app.vault.getAbstractFileByPath(`90-daily/${week}-quest.md`);
+    const quest =
+      questFile instanceof TFile
+        ? { file: questFile, items: questItems(await this.app.vault.cachedRead(questFile)) }
+        : null;
+    const at = this.settings.velogTokenAt;
+    const tokenDue = at ? addDays(at, TOKEN_WARN_DAYS) : null;
+    return {
+      posts,
+      replaced,
+      blogWaiting: concepts.filter((c) => c.status === "blog").length,
+      due: (await this.collect(true)).length,
+      inbox: inbox.length,
+      activity,
+      week,
+      quest,
+      tokenDue,
+      tokenDaysLeft: tokenDue ? daysBetween(t, tokenDue) : null,
+    };
+  }
+
+  async saveQuestion(question, situation) {
+    const t = today();
+    const base = `00-inbox/${questionFileName(question, t)}`;
+    let path = `${base}.md`;
+    for (let i = 2; this.app.vault.getAbstractFileByPath(path); i++) path = `${base}-${i}.md`;
+    await this.app.vault.create(path, questionMemo(question, situation, t));
+    new Notice("inbox에 넣었어요. 다음 저녁 작업에서 답이 붙어요.");
+  }
+
+  async toggleQuest(file, line) {
+    const flipped = line.startsWith("- [ ]") ? line.replace("- [ ]", "- [x]") : line.replace(/^- \[[xX]\]/, "- [ ]");
+    await this.app.vault.process(file, (data) => {
+      const lines = data.split("\n");
+      const i = lines.indexOf(line);
+      if (i < 0) return data;
+      lines[i] = flipped;
+      return lines.join("\n");
+    });
+  }
+
+  /* ----- 노트 위 안내 한 줄 ----- */
+
+  updateBanners() {
+    this.app.workspace.getLeavesOfType("markdown").forEach((leaf) => this.updateBanner(leaf.view));
+  }
+
+  async updateBanner(view) {
+    if (!view || !view.contentEl || !view.file) return;
+    const file = view.file;
+    const info = await this.bannerFor(file);
+    if (view.file !== file) return; // 그 사이 다른 노트로 바뀜
+    view.contentEl.querySelectorAll(":scope > .til-banner").forEach((el) => el.remove());
+    view.contentEl.toggleClass("til-has-banner", !!info);
+    if (!info) return;
+    const bar = createDiv({ cls: "til-banner" });
+    bar.createSpan({ text: info.text });
+    for (const a of info.actions || []) {
+      bar.createEl("button", { text: a.text }).onclick = a.run;
+    }
+    view.contentEl.prepend(bar);
+  }
+
+  async bannerFor(file) {
+    const fm = this.frontmatter(file);
+    if (file.path.startsWith("20-posts/")) {
+      if (fm.superseded_by) return { text: "새 버전으로 대체된 초안이에요. 홈에는 보이지 않아요." };
+      const url = isVelogUrl(fm.velog_url) ? fm.velog_url : null;
+      const open = url ? [{ text: "velog에서 열기", run: () => window.open(url) }] : [];
+      if (fm.status === "draft") {
+        const { todos } = draftTodos(await this.app.vault.cachedRead(file));
+        if (todos.length) return { text: `남은 일: ${todos.join(" · ")}` };
+        return {
+          text: "빈 곳이 없어요. 읽어 보고 괜찮으면 검수를 끝내세요.",
+          actions: [{ text: "검수 끝 (approved)", run: () => this.setStatus(file, "approved", fm.status) }],
+        };
+      }
+      if (fm.status === "approved") {
+        return {
+          text: `맥북 Claude Code에서 "${UPLOAD_PHRASE}"라고 하면 비공개로 올라가요.`,
+          actions: [{ text: "문구 복사", run: () => this.copy(UPLOAD_PHRASE) }],
+        };
+      }
+      if (fm.status === "uploaded") {
+        return {
+          text: "velog에 비공개로 있어요. 확인하고 공개한 뒤 Claude Code에 \"공개했어\"라고 하세요.",
+          actions: [...open, { text: "\"공개했어\" 복사", run: () => this.copy("공개했어") }],
+        };
+      }
+      if (fm.status === "published") return { text: "공개된 글이에요.", actions: open };
+      return null;
+    }
+    if (!this.isConcept(file)) return null;
+    if (fm.status === "unexplored") {
+      return {
+        text: "아직 질문하지 않은 개념이에요. 궁금한 걸 적으면 저녁에 답이 붙어요.",
+        actions: [{ text: "질문하기", run: async () => (await this.openHome()).focusAsk(`${file.basename}: `) }],
+      };
+    }
+    if (fm.status === "blog") return { text: "다음 저녁 작업에서 블로그 초안이 만들어져요." };
+    const actions = [];
+    const t = today();
+    const cards = parseCards(await this.app.vault.cachedRead(file));
+    const due = cards.filter((c) => isDue(c, t)).length;
+    if (due) actions.push({ text: `복습 ${due}장`, run: () => this.reviewFile(file) });
+    if (fm.status === "draft" || fm.status === "reviewed") {
+      actions.push({ text: "글로 쓰기 (blog)", run: () => this.markBlog(file) });
+      return { text: due ? "복습할 카드가 있어요." : "오늘 복습할 카드는 없어요.", actions };
+    }
+    if (fm.status === "drafted") {
+      const post = fm.draft_path && this.app.vault.getAbstractFileByPath(String(fm.draft_path));
+      if (post instanceof TFile) actions.push({ text: "초안 열기", run: () => this.openFile(post) });
+      return { text: "이 노트로 쓴 초안이 있어요.", actions };
+    }
+    return null;
+  }
+
   async markBlog(file) {
     const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
     if (fm.sensitivity === "internal") {
@@ -601,4 +1193,12 @@ module.exports._pure = {
   addDays,
   isDue,
   statusOptions,
+  draftTodos,
+  isoWeek,
+  mondayOf,
+  questItems,
+  questionMemo,
+  questionFileName,
+  pickNext,
+  daysBetween,
 };

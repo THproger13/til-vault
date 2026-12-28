@@ -1,6 +1,7 @@
 ---
 title: RabbitMQ DLQ란? 메시지가 가는 4가지 경우와 운영에서 터지는 시나리오 (Spring AMQP 무한 재전달 함정)
 status: draft
+superseded_by: "[[2026-12-28-rabbitmq-dlq-1-concept]]"
 source_notes: ["[[메시지 큐]]", "[[DLQ]]"]
 post_format: long
 created_at: 2026-11-16

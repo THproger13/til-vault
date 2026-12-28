@@ -1,6 +1,7 @@
 ---
 title: 포트에 연결이 안 될 때 서비스 문제인지 방화벽 문제인지 가르는 법 (nc·tcpdump·L4 두 구간)
 status: draft
+superseded_by: "[[2026-11-17-port-firewall-vs-service-rewrite]]"
 source_notes: ["[[네트워크와 방화벽]]", "[[L4 포트 오픈 여부와 방화벽 상태]]", "[[방화벽 확인 도구 ping·nc·tcpdump 차이]]"]
 post_format: long
 created_at: 2026-11-05

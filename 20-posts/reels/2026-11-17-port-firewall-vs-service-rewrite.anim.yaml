@@ -1,0 +1,27 @@
+concept: 포트 연결이 안 될 때
+preset: reel
+source: 20-posts/drafts/2026-11-17-port-firewall-vs-service-rewrite.md
+cuts:
+  - pattern: flow
+    nodes: ["클라이언트 :producer", "방화벽 :core", "웹 서버 :consumer"]
+    label: { "클라이언트>방화벽": ping }
+    steps:
+      - say: ping이 되면 *포트도 열린 걸까?*
+        do: [send 클라이언트>방화벽>웹 서버]
+      - say: ping에는 *포트가 없어서* 알 수 없어요
+        do: []
+  - pattern: flow
+    nodes: ["클라이언트 :producer", "방화벽 :core", "웹 서버 :consumer"]
+    label: { "클라이언트>방화벽": 80 포트로 연결 }
+    steps:
+      - say: 응답이 없으면 *방화벽*부터 의심하세요
+        do: [send 클라이언트>방화벽, block 방화벽>웹 서버, drop 방화벽]
+      - say: 바로 거부되면 *서비스*부터 보세요
+        do: [down 웹 서버, send 클라이언트>방화벽>웹 서버, back 웹 서버>클라이언트]
+  - pattern: summary
+    one_line: 응답 없음은 *방화벽*, 즉시 거부는 *서비스*부터
+    points:
+      nc -zv: 그 포트에 직접 연결해 본다
+      tcpdump: 어디서 막혔는지 가른다
+outro: 전체 글은 프로필 링크에서
+note: 즉시 거부도 방화벽 REJECT일 수 있어요

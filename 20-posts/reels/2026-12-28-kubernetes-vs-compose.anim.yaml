@@ -1,0 +1,27 @@
+concept: 쿠버네티스와 도커
+preset: reel
+source: 20-posts/drafts/2026-12-28-kubernetes-vs-compose.md
+cuts:
+  - pattern: stack
+    layers: ["서버 여러 대", "컨테이너 런타임", "쿠버네티스"]
+    steps:
+      - say: 쿠버네티스는 *도커의 상위 버전*일까?
+        do: [build]
+      - say: 컨테이너 실행은 서버마다 있는 *런타임*이 해요
+        do: [highlight 컨테이너 런타임]
+      - say: 쿠버네티스는 그 위에서 *여러 서버를 관리*해요
+        do: [highlight 쿠버네티스]
+  - pattern: compare
+    left: { title: 서버마다 compose, pattern: flow, nodes: ["사람 :producer", "서버 1 | 서버 2 :consumer"] }
+    right: { title: 쿠버네티스, pattern: flow, nodes: ["사람 :producer", "컨트롤 플레인 :core", "서버 1 | 서버 2 :consumer"] }
+    steps:
+      - say: compose는 사람이 *서버마다* 배포하고
+        left: [send 사람>서버 1, send 사람>서버 2]
+      - say: 쿠버네티스는 *한 번 말하면* 나눠 띄워요
+        right: [send 사람>컨트롤 플레인, send 컨트롤 플레인>서버 1, send 컨트롤 플레인>서버 2]
+  - pattern: summary
+    one_line: 상위 버전이 아니라 *맡는 층*이 달라요
+    points:
+      얻는 것: 배치·교체·복구를 맡길 수 있다
+      떠안는 것: 클러스터를 직접 운영해야 한다
+outro: 전체 글은 프로필 링크에서

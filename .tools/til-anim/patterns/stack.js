@@ -8,7 +8,7 @@
     build(cut, box, env, F) {
       const names = cut.layers.map(String), n = names.length, g = 16, h = Math.min(F.v ? 150 : 110, (box.h - g * (n - 1)) / n), y0 = box.y + (box.h + (h * n + g * (n - 1))) / 2 - h;
       const L = names.map((s, i) => ({ s, y: y0 - i * (h + g), a: new Track(0), dy: new Track(0), fs: A.fit(s, F.f.node, box.w - 80, 26, env, `${env.where}.layers`) })), hi = new Track("");
-      let built = false;
+      const first = env.first; let built = false;
       const ready = (t) => { if (!built) { L.forEach((l) => l.a.set(-1, 1)); built = true; } };
       return {
         do(e, t) {
@@ -19,6 +19,7 @@
         },
         draw(t) {
           const cur = hi.at(t);
+          if (first) for (const l of L) D.alpha(0.3, () => { D.box({ x: box.x, y: l.y, w: box.w, h }, { lw: 5 }); D.text(l.s, box.x + box.w / 2, l.y + h / 2, l.fs, { a: "center" }); });
           for (const l of L) D.alpha(l.a.at(t), () => { const on = l.s === cur; D.box({ x: box.x, y: l.y + l.dy.at(t), w: box.w, h }, { lw: 5, fill: on ? C.msg : C.bg, stroke: on ? C.msg : C.ink }); D.text(l.s, box.x + box.w / 2, l.y + l.dy.at(t) + h / 2, l.fs, { a: "center", c: on ? C.bg : C.ink }); });
         },
       };

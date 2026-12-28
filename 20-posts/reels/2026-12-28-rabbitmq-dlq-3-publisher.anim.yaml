@@ -1,0 +1,27 @@
+concept: RabbitMQ 메시지 보내기
+preset: reel
+source: 20-posts/drafts/2026-12-28-rabbitmq-dlq-3-publisher.md
+cuts:
+  - pattern: flow
+    nodes: ["주문 서비스 :producer", "order.exchange :core", "order.queue :queue"]
+    steps:
+      - say: 오류 없이 보냈는데 *큐가 비었다면?*
+        do: [send 주문 서비스>order.exchange]
+      - say: 키에 맞는 큐가 없으면 *조용히 버려져요*
+        do: [block order.exchange>order.queue]
+      - say: 그런데도 확인 응답(ack)은 *성공으로 와요*
+        do: [ack order.exchange]
+  - pattern: flow
+    nodes: ["주문 서비스 :producer", "order.exchange :core", "order.queue :queue"]
+    steps:
+      - say: mandatory를 켜면 메시지를 *돌려줘요*
+        do: [send 주문 서비스>order.exchange, block order.exchange>order.queue, back order.exchange>주문 서비스]
+      - say: 돌려받았다면 *ack가 와도 실패*예요
+        do: []
+  - pattern: summary
+    one_line: ack만 보지 말고 *돌려받은 메시지*도 확인하세요
+    points:
+      publisher confirms: 브로커가 받았는지 확인한다
+      mandatory: 받아 줄 큐가 없으면 돌려받는다
+outro: 전체 글은 프로필 링크에서
+note: RabbitMQ 4.1 · Spring AMQP 3.2 기준

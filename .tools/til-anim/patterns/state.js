@@ -13,7 +13,7 @@
         const x = two && !F.v ? cx + (i ? rx : -rx) : cx + rx * Math.cos(a), y = two && !F.v ? cy : cy + ry * Math.sin(a);
         S[s] = { s, x, y, fs: A.fit(s, F.f.node, bw - 40, 26, env, `${env.where}.states`), i };
       });
-      const at = new Track([S[names[0]].x, S[names[0]].y]); let cur = names[0]; const arrows = [];
+      const first = env.first, at = new Track([S[names[0]].x, S[names[0]].y]); let cur = names[0]; const arrows = [];
       for (const k of Object.keys(cut.label || {})) if (k.split(">").some((x) => !S[x.trim()])) env.err("E_NODE", `${env.where}.label "${k}" 의 상태가 states 에 없어요`);
       const edge = (p, q, pad) => { const dx = q.x - p.x, dy = q.y - p.y, k = Math.min((bw / 2 + pad) / Math.abs(dx || 1e-6), (bh / 2 + pad) / Math.abs(dy || 1e-6)); return [p.x + dx * k, p.y + dy * k]; };
       return {
@@ -31,7 +31,7 @@
           return u - t;
         },
         draw(t) {
-          const show = (i) => (env.where === "cuts[0]" ? 1 : Math.min(1, Math.max(0, (t - i * 0.1) / 0.25)));
+          const show = (i) => (first ? 1 : Math.min(1, Math.max(0, (t - i * 0.1) / 0.25)));
           for (const a of arrows) if (t >= a.t) D.alpha((t - a.t) / 0.2, () => {
             const p = edge(a.p, a.q, 8), q = edge(a.q, a.p, 12), len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = (-(q[1] - p[1]) / len) * a.off, ny = ((q[0] - p[0]) / len) * a.off, k = Math.min(1, (t - a.t) / 0.4);
             D.path([[p[0] + nx, p[1] + ny], [p[0] + nx + (q[0] - p[0]) * k, p[1] + ny + (q[1] - p[1]) * k]], { c: C.soft, lw: 5 });

@@ -88,8 +88,13 @@
 
   /* *강조* 표시가 있는 글을 줄로 나눈다. 마지막 줄에 한 단어만 남지 않게 폭을 좁혀 맞춘다 */
   function wrap(text, size, maxW, weight) {
+    // 강조한 말은 되도록 한 줄에 둔다. 줄이 너무 늘어나면 보통처럼 끊는다
+    const keep = lay(String(text).replace(/\*([^*]+)\*/g, (m, s) => `*${s.replace(/ /g, "\u00a0")}*`), size, maxW, weight), free = lay(text, size, maxW, weight);
+    return !keep.over && keep.lines.length <= Math.max(2, free.lines.length) ? keep : free;
+  }
+  function lay(text, size, maxW, weight) {
     let on = false;
-    const words = String(text).split(/\s+/).filter(Boolean).map((raw) => {
+    const words = String(text).split(/[ \n\t]+/).filter(Boolean).map((raw) => {
       const parts = [];
       raw.split("*").forEach((s, i) => { if (i) on = !on; if (s) parts.push({ s, on }); });
       return { parts, w: parts.reduce((a, p) => a + D.width(p.s, size, weight), 0) };

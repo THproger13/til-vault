@@ -9,25 +9,26 @@
   }
   function build(cut, box, env, F) {
     const rows = parseNodes(cut.nodes), N = {}, order = [], edges = [], toks = [], fx = [], v = box.h > box.w * 0.62 && F.v;
+    const first = env.first, top = box.h < 400 ? 40 : 60;
     const small = Math.min(F.f.small, v ? 38 : 32);
     for (const r of rows) if (!["node", "producer", "core", "queue", "consumer"].includes(r.role)) env.err("E_ROLE", `${env.where}.nodes 역할 ":${r.role}" 은 없어요: producer, core, queue, consumer`);
     if (env.errors.length) return {};
     const k = rows.length, arc = 90;
     const labels = cut.label || {}, lw = Math.max(0, ...Object.values(labels).map((s) => D.width(String(s), small, 600) + 40));
-    const gap = v ? Math.min(150, (box.h * 0.42) / Math.max(1, k - 1)) : Math.max(lw, Math.min(170, (box.w * 0.36) / Math.max(1, k - 1)));
+    const gap = v ? Math.min(150, (box.h * 0.42) / Math.max(1, k - 1)) : Math.max(lw, Math.min(170, (box.w * (box.h < 400 ? 0.24 : 0.36)) / Math.max(1, k - 1)));
     if (v ? lw > box.w - 160 : lw > (box.w * 0.5) / (k - 1)) { env.err("E_TEXT_OVERFLOW", `${env.where}.label 이 화살표 자리보다 길어요. 더 짧게`); return {}; }
     const size = v ? Math.min(k < 4 ? 210 : 170, (box.h - gap * (k - 1)) / k) : Math.min(380, (box.w - gap * (k - 1)) / k);
     const total = size * k + gap * (k - 1), o = v ? box.y + (box.h - total) / 2 : box.x + (box.w - total) / 2;
     rows.forEach((r, i) => r.names.forEach((name, j) => {
       const m = r.names.length, g = 24, b = v
         ? { x: box.x + j * ((box.w - arc - g * (m - 1)) / m + g), y: o + i * (size + gap), w: (box.w - arc - g * (m - 1)) / m, h: size }
-        : { w: size, h: Math.min(260, (box.h - 110 - g * (m - 1)) / m), x: o + i * (size + gap), y: 0 };
-      if (!v) b.y = box.y + (box.h - 60 - (b.h * m + g * (m - 1))) / 2 + 60 + j * (b.h + g);
+        : { w: size, h: Math.min(box.h < 400 ? 180 : 260, (box.h - top - (box.h < 400 ? 8 : 50) - g * (m - 1)) / m), x: o + i * (size + gap), y: 0 };
+      if (!v) b.y = box.y + (box.h - top - (b.h * m + g * (m - 1))) / 2 + top + j * (b.h + g);
       if (N[name]) env.err("E_DUPLICATE", `${env.where}.nodes "${name}" 이 두 번 나와요`);
       const seat = v ? [b.x + b.w - 90, b.y + b.h / 2] : [b.x + b.w / 2, b.y + b.h * 0.66];
       const n = (N[name] = { name, role: r.role, b, seat, row: i, j, st: new Track("up"), pile: [], tag: null });
       n.fs = A.fit(name, F.f.node, v ? b.w - (r.role === "queue" ? 240 : 170) : b.w - 40, 26, env, `${env.where}.nodes`);
-      n.gap = v ? 74 : Math.min(72, (b.w - 90) / 3); n.cap = r.role !== "queue" ? 1 : v ? Math.max(1, Math.min(4, Math.floor((b.w - 36 - D.width(name, n.fs) - 80) / 74))) : 4;
+      n.gap = v || r.role !== "queue" ? 74 : Math.min(72, (b.w - 90) / 3); n.cap = r.role !== "queue" ? 1 : v ? Math.max(1, Math.min(4, Math.floor((b.w - 36 - D.width(name, n.fs) - 80) / 74))) : 4;
       order.push(n);
     }));
     if (env.errors.length) return {};
@@ -93,7 +94,7 @@
             if (from) { const [p, q] = ends(from, a); fx.push({ type: "pill", s: "ack", c: C.ok, a: t + 0.1, b: t + 0.8, p: q, q: p }); }
             k.a.to(t + 0.5, t + 0.8, 0); return 0.9;
           }
-          k.a.to(t + 0.45, t + 0.75, 0); fx.push({ type: "cross", a: t, b: t + 0.9, p: k.pos.last }); return 0.9;
+          k.kind.set(t, "soft"); k.a.to(t + 0.45, t + 0.75, 0); fx.push({ type: "cross", a: t, b: t + 1.6, p: k.pos.last }); return 0.9;
         }
         if (e.verb === "block") {
           if (!reach(a, b, e)) return 0;
@@ -114,7 +115,7 @@
         return 0;
       },
       draw(t) {
-        const show = (i) => (env.firstOf === scene ? 1 : Math.min(1, Math.max(0, (t - i * 0.1) / 0.25)));
+        const show = (i) => (first ? 1 : Math.min(1, Math.max(0, (t - i * 0.1) / 0.25)));
         for (const [a, b] of edges) D.alpha(show(b.row), () => {
           const [p, q] = ends(a, b); D.path([p, q], { c: C.soft });
           const s = labels[`${a.name}>${b.name}`]; if (!s) return;
@@ -139,7 +140,6 @@
         }
       },
     };
-    if (env.first) env.firstOf = scene;
     return scene;
   }
   A.buildFlow = build;

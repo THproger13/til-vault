@@ -1,0 +1,29 @@
+concept: RabbitMQ DLQ 운영
+preset: reel
+source: 20-posts/drafts/2026-12-28-rabbitmq-dlq-2-operations.md
+cuts:
+  - pattern: flow
+    nodes: ["order.queue :queue", "order.dlx :core", "order.dlq :queue"]
+    steps:
+      - say: DLQ만 만들면 *끝일까?*
+        do: [send order.queue>order.dlx>order.dlq bad]
+      - say: 꺼내 가는 소비자가 없어서 *계속 쌓여요*
+        do: [send order.queue>order.dlx>order.dlq bad x3]
+  - pattern: flow
+    nodes: ["주문 서비스 :producer", "order.queue :queue"]
+    steps:
+      - say: 디스크가 부족해지면 *보내는 쪽까지* 막혀요
+        do: [block 주문 서비스>order.queue]
+  - pattern: flow
+    nodes: ["order.dlx :core", "order.dlq :queue"]
+    steps:
+      - say: 보관 기간을 정하면 지난 메시지는 *버려져요*
+        do: [send order.dlx>order.dlq bad, drop order.dlq]
+  - pattern: summary
+    one_line: 그래서 DLQ는 *세 가지*를 함께 정해요
+    points:
+      재전달 한도: 몇 번까지 다시 시도할지
+      보관 기간: 며칠 안에 원인을 확인할지
+      경보: 쌓인 것을 어떻게 알아챌지
+outro: 전체 글은 프로필 링크에서
+note: RabbitMQ 4.1 · quorum 큐 기준

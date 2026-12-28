@@ -101,6 +101,7 @@
 - `blog` 노트는 다음 저녁 작업이 `til-to-blog`로 `20-posts/drafts/`에 초안을 쓰고 `status: drafted`, `drafted_at`, `draft_path`를 남긴다. `sensitivity: internal`이면 초안을 만들지 않고 알림에 이유를 적는다.
 - `reviewed` 전환은 사람이 함께한 말로 복습 대화에서 통과했을 때만 한다(통과 = 오개념 0 + 인용 출처 확인). 미통과면 틀린 지점 카드 추가(노트당 최대 5장), `check` 유지.
 - 기록은 노트 맨 아래 "## 복습 기록"에 추가만 한다.
+- 글 파일(`20-posts/`)의 status는 노트와 따로 간다: `draft` → `approved`(검수 끝, 사람만 바꾼다) → `uploaded`(velog에 비공개) → `published`(공개됨). 올리기는 `velog-publish`가 `approved` 글만, 비공개로 한다.
 
 ## 개발 외 주제
 - `life/` 폴더에만 쓴다. 노트에 `channel: life` 속성. 개발 지도와 섞지 않는다.

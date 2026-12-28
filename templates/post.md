@@ -6,6 +6,11 @@ post_format: short
 created_at:
 published_at:
 version_info:
+tags: []
+series:
+velog_post_id:
+velog_url:
+uploaded_at:
 ---
 
 # (검색 의도가 드러나는 제목)

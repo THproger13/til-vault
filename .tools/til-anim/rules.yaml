@@ -1,0 +1,17 @@
+# 출력 목적. cuts = 장면 수 상한, max_sec = 길이 상한
+presets:
+  reel:   { w: 1080, h: 1920, cuts: 5,  max_sec: 45 }   # 인스타 릴스
+  review: { w: 1280, h: 720,  cuts: 4,  max_sec: 45 }   # 노트 복습
+  blog:   { w: 960,  h: 540,  cuts: 4,  max_sec: 45 }   # 블로그 삽입
+  talk:   { w: 1920, h: 1080, cuts: 10, max_sec: 150 }  # 발표
+fps: 30
+limits:
+  steps: 5
+  say_chars: 46
+# 초는 전부 여기서 계산한다. 명세에는 쓰지 않는다
+timing:
+  hook_lead: 0.7             # 첫 장면에서 움직이기 전 멈춤
+  lead: 0.8                  # 장면이 바뀐 뒤 움직이기 전 멈춤
+  hold: 0.7                  # 동작이 끝난 뒤 멈춤
+  read_chars_per_sec: 9      # 자막 최소 노출 = 글자 수 / 9 + 1초
+  fade: 0.25

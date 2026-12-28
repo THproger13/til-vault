@@ -1,0 +1,30 @@
+concept: RabbitMQ DLQ
+preset: reel
+source: 20-posts/drafts/2026-12-28-rabbitmq-dlq-1-concept.md
+cuts:
+  - pattern: flow
+    nodes: ["order.queue :queue", "소비자 :consumer", "order.dlx :core", "order.dlq :queue"]
+    steps:
+      - say: DLQ가 있으면 메시지는 *안전할까?*
+        do: [send order.queue>소비자, down 소비자]
+      - say: 소비자가 죽어도 *DLQ로 가지 않아요*
+        do: [block 소비자>order.dlx]
+      - say: ack(완료 응답)가 없으면 *원래 큐로* 돌아가요
+        do: [back 소비자>order.queue]
+      - say: 소비자가 살아나면 그때 *다시 처리해요*
+        do: [up 소비자, send order.queue>소비자, ack 소비자]
+  - pattern: flow
+    nodes: ["order.queue :queue", "소비자 :consumer", "order.dlx :core", "order.dlq :queue"]
+    label: { "소비자>order.dlx": requeue=false }
+    steps:
+      - say: 그럼 DLQ에는 *어떤 메시지*가 갈까?
+        do: [send order.queue>소비자 bad]
+      - say: 처리할 수 없다고 *거절한 메시지*가 쌓여요
+        do: [send 소비자>order.dlx>order.dlq bad]
+  - pattern: summary
+    one_line: 소비자가 죽으면 *ack*, 처리 못 할 메시지는 *DLQ*
+    points:
+      ack: 응답이 없으면 메시지를 큐로 되돌린다
+      DLQ: 거절된 메시지를 버리지 않고 모아 둔다
+outro: 전체 글은 프로필 링크에서
+note: RabbitMQ 4.1 · 수동 ack(Spring 기본 AUTO) 기준

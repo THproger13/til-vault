@@ -19,3 +19,6 @@ desktop.ini
 .til-auto/_scan-state.json
 # 스캔 시험 결과
 .til-auto/_trial/
+# 릴스 영상과 엔진 의존성 (명세만 동기화한다)
+.tools/til-anim/node_modules/
+20-posts/reels/out/

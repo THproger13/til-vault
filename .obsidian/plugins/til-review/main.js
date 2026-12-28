@@ -1137,7 +1137,10 @@ class TilReviewPlugin extends Plugin {
           actions: [...open, { text: "\"공개했어\" 복사", run: () => this.copy("공개했어") }],
         };
       }
-      if (fm.status === "published") return { text: "공개된 글이에요.", actions: open };
+      if (fm.status === "published") {
+        const reel = `이 글로 릴스 만들어줘: ${file.path}`;
+        return { text: "공개된 글이에요.", actions: [...open, { text: "릴스 요청 복사", run: () => this.copy(reel) }] };
+      }
       return null;
     }
     if (!this.isConcept(file)) return null;

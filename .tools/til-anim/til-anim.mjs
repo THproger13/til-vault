@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // til-anim: 짧은 명세(.anim.yaml) → 영상.  사용법은 --help
 import fs from "node:fs"; import path from "node:path"; import vm from "node:vm";
-import { spawn, spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { createRequire } from "node:module";
+import { spawn, spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { createRequire } from "node:module"; import { findBrowser } from "./browser.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), VAULT = path.resolve(HERE, "../.."), req = createRequire(import.meta.url);
 const [cmd, file, ...flags] = process.argv.slice(2);
 const HELP = `사용법: node til-anim.mjs <명령> [명세 파일] [옵션]
@@ -11,7 +11,7 @@ const HELP = `사용법: node til-anim.mjs <명령> [명세 파일] [옵션]
   render <명세>         mp4 만들기
 옵션  --draft           아직 공개하지 않은 글로도 render 를 허용 (파일 이름에 -draft)`;
 const die = (m) => { console.error(m); process.exit(1); };
-const need = (m) => { try { return req(m); } catch { die(`필요한 도구가 없어요. 먼저 실행하세요: cd "${HERE}" && npm install`); } };
+const need = (m) => { try { return req(m); } catch { die(`필요한 도구가 없어요. 아래 두 줄을 차례로 실행하세요:\ncd "${HERE}"\nnpm install`); } };
 if (!cmd || cmd === "--help") { console.log(HELP); process.exit(0); }
 const code = [path.join(HERE, "core.js"), ...fs.readdirSync(path.join(HERE, "patterns")).filter((f) => f.endsWith(".js")).sort().map((f) => path.join(HERE, "patterns", f))]
   .map((f) => fs.readFileSync(f, "utf8")).join("\n;\n");
@@ -38,8 +38,8 @@ if (spec?.source) {
 } else errs.push("E_SOURCE source 에 원본 글 경로를 적으세요");
 if (errs.length) die(errs.join("\n"));
 
-const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => p && fs.existsSync(p));
-if (!chrome) die("Chrome 을 찾지 못했어요. CHROME_PATH 로 위치를 알려 주세요");
+const chrome = findBrowser();
+if (!chrome) die("Chrome 이나 Edge 를 찾지 못했어요. CHROME_PATH 로 위치를 알려 주세요");
 const puppeteer = need("puppeteer-core");
 const font = fs.readFileSync(req.resolve("pretendard/dist/web/variable/woff2/PretendardVariable.woff2")).toString("base64");
 const browser = await puppeteer.launch({ executablePath: chrome, args: process.platform === "linux" ? ["--no-sandbox"] : [] });

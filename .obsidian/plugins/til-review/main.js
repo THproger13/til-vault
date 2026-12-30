@@ -482,6 +482,47 @@ function daysBetween(from, to) {
   return Math.round((f(to) - f(from)) / 86400000);
 }
 
+/* ---------- 자동 포착: 이 PC의 Claude Code 대화를 하루 한 번 훑는다 ---------- */
+
+const SCAN_KEY = "til-auto-scan"; // PC마다 따로 켜고 끄므로 동기화되는 data.json 이 아니라 localStorage 에 둔다
+const SCAN_RETRY_MS = 60 * 60 * 1000;
+const SCAN_MAX_TRIES = 3;
+const SCAN_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** 가장 최근 스캔 시각: 평일 17:20, 주말 13:20 (저녁 답변 작업 전에 GitHub 에 올라갈 시간을 둔다) */
+function lastScanSlot(now) {
+  for (let back = 0; ; back++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    const weekend = d.getDay() === 0 || d.getDay() === 6;
+    d.setHours(weekend ? 13 : 17, 20, 0, 0);
+    if (d <= now) return d.getTime();
+  }
+}
+
+function scanDue(st, now) {
+  if (!st.on) return false;
+  const slot = lastScanSlot(now);
+  if (st.doneAt && st.doneAt >= slot) return false;
+  if (!st.tryAt || st.tryAt < slot) return true;
+  return (st.tries || 0) < SCAN_MAX_TRIES && now.getTime() - st.tryAt >= SCAN_RETRY_MS;
+}
+
+function githubRepo(gitConfig) {
+  const m = gitConfig.match(/\[remote "origin"\][^[]*?url\s*=\s*\S*github\.com[:/]([^/\s]+\/[^/\s]+)/);
+  return m ? m[1].replace(/\.git$/, "") : null;
+}
+
+function scanSummary(code, out) {
+  const n = out.match(/후보 (\d+)개 기록/);
+  if (code === 0 && n) return { ok: true, msg: `후보 ${n[1]}개` };
+  if (/ENOENT|not found|not recognized|내부 또는 외부 명령/i.test(out)) {
+    return { ok: false, msg: "node 나 claude 명령을 찾지 못했어요. 볼트 폴더에서 node .tools/check-pc.mjs 로 점검하세요" };
+  }
+  const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const line = lines.filter((l) => /실패 \(/.test(l)).pop() || lines.pop() || `종료 코드 ${code}`;
+  return { ok: false, msg: line.slice(0, 160) };
+}
+
 /* ---------- 홈 화면 ---------- */
 
 class HomeView extends ItemView {
@@ -534,6 +575,7 @@ class HomeView extends ItemView {
     const right = grid.createDiv();
     this.drawPosts(left, d);
     this.drawAsk(right, d);
+    this.drawScan(right);
     this.drawReview(right, d);
     this.drawWeek(right, d);
     this.drawFoot(page);
@@ -669,6 +711,29 @@ class HomeView extends ItemView {
     this.askEl.focus();
   }
 
+  drawScan(parent) {
+    const p = this.plugin;
+    if (!obsidian.Platform.isDesktopApp) return;
+    const st = p.scanState();
+    const s = this.section(parent, "자동 포착", st.on ? "이 PC에서 켜짐" : "꺼짐");
+    const say = (text) => s.createDiv({ cls: "til-home-empty", text });
+    const act = s.createDiv({ cls: "til-home-actions" });
+    if (p.scanning) say("Claude Code 대화를 읽고 있어요. 몇 분 걸릴 수 있어요.");
+    else if (!st.on) {
+      say("이 PC의 Claude Code 대화에서 헷갈렸던 개념을 하루 한 번 뽑아 저녁 질문으로 보내요.");
+      this.button(act, "이 PC에서 켜기", () => p.setScan(true));
+    } else {
+      if (st.msg) {
+        const at = st.tryAt ? obsidian.moment(st.tryAt).format("M월 D일 HH:mm") : "";
+        say(`${at} · ${st.msg}`);
+      }
+      say("평일 17:20, 주말 13:20 이후 Obsidian이 켜져 있을 때 돌아요.");
+      this.button(act, "지금 실행", () => p.runScan());
+      this.button(act, "끄기", () => p.setScan(false));
+    }
+    s.append(act); // 버튼은 설명 아래에 둔다
+  }
+
   drawReview(parent, d) {
     const s = this.section(parent, "빈칸 복습", d.due ? `${d.due}장 밀림` : "");
     if (!d.due) {
@@ -796,6 +861,10 @@ class TilReviewPlugin extends Plugin {
     });
     this.registerEvent(this.app.vault.on("modify", (f) => this.isConcept(f) && this.scheduleRefresh()));
     this.registerInterval(window.setInterval(() => this.refreshStatus(), 30 * 60 * 1000));
+    if (obsidian.Platform.isDesktopApp) {
+      this.addCommand({ id: "scan-now", name: "자동 포착 지금 실행", callback: () => this.runScan() });
+      this.registerInterval(window.setInterval(() => scanDue(this.scanState(), new Date()) && this.runScan(), 60 * 1000));
+    }
   }
 
   onunload() {
@@ -945,6 +1014,91 @@ class TilReviewPlugin extends Plugin {
       f.status = value;
     });
     new Notice(`status: ${value}`);
+  }
+
+  /* ----- 자동 포착 ----- */
+
+  scanState() {
+    try {
+      return JSON.parse(window.localStorage.getItem(SCAN_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  saveScan(patch) {
+    window.localStorage.setItem(SCAN_KEY, JSON.stringify(Object.assign(this.scanState(), patch)));
+    this.refreshHome();
+  }
+
+  setScan(on) {
+    this.saveScan({ on, tries: 0, msg: "" });
+    if (on) this.runScan();
+  }
+
+  /** 대화에서 뽑은 내용이 GitHub 에 올라가므로, 비공개로 확인될 때만 돌린다 */
+  async scanBlockedReason() {
+    let repo = null;
+    try {
+      repo = githubRepo(await this.app.vault.adapter.read(".git/config"));
+    } catch {
+      /* 아래에서 알린다 */
+    }
+    if (!repo) return "GitHub 저장소를 찾지 못해 멈췄어요";
+    let status = 0;
+    try {
+      status = (await obsidian.requestUrl({ url: `https://github.com/${repo}`, throw: false })).status;
+    } catch {
+      /* 인터넷 연결 없음 */
+    }
+    if (status === 404) return null; // 로그인 없이 안 보이면 비공개
+    if (status === 200) return "GitHub 저장소가 공개 상태라 멈췄어요. Settings → Danger Zone에서 Private으로 바꾸면 돌아요";
+    return "저장소가 비공개인지 확인하지 못해 멈췄어요";
+  }
+
+  async runScan() {
+    if (this.scanning) return;
+    this.scanning = true;
+    const before = this.scanState();
+    const slot = lastScanSlot(new Date());
+    this.saveScan({ tryAt: Date.now(), tries: before.tryAt >= slot ? (before.tries || 0) + 1 : 1 });
+    let r;
+    try {
+      const blocked = await this.scanBlockedReason();
+      r = blocked ? { ok: false, msg: blocked } : await this.spawnScan();
+    } catch (e) {
+      r = { ok: false, msg: String(e.message || e).slice(0, 160) };
+    }
+    this.scanning = false;
+    this.saveScan(r.ok ? { msg: r.msg, doneAt: Date.now() } : { msg: r.msg });
+    if (!r.ok) new Notice(`자동 포착: ${r.msg}`);
+  }
+
+  spawnScan() {
+    const { spawn } = require("child_process");
+    const script = "scripts/til-auto/til-scan.mjs";
+    const opt = { cwd: this.app.vault.adapter.getBasePath(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] };
+    // 맥에서 앱은 터미널의 PATH 를 모르므로 로그인 셸을 거친다
+    const child = obsidian.Platform.isWin
+      ? spawn("node", [script], opt)
+      : spawn(process.env.SHELL || "/bin/zsh", ["-lic", `node ${script}`], opt);
+    return new Promise((resolve) => {
+      let out = "";
+      const timer = window.setTimeout(() => {
+        out += "\n30분이 넘어 멈췄어요";
+        child.kill();
+      }, SCAN_TIMEOUT_MS);
+      for (const s of [child.stdout, child.stderr]) {
+        s.setEncoding("utf8");
+        s.on("data", (t) => (out = (out + t).slice(-20000)));
+      }
+      const end = (code, extra) => {
+        window.clearTimeout(timer);
+        resolve(scanSummary(code, out + (extra || "")));
+      };
+      child.on("error", (e) => end(-1, `\n${e.message}`));
+      child.on("close", (code) => end(code));
+    });
   }
 
   /* ----- 홈 화면 ----- */
@@ -1196,6 +1350,10 @@ module.exports._pure = {
   addDays,
   isDue,
   statusOptions,
+  lastScanSlot,
+  scanDue,
+  githubRepo,
+  scanSummary,
   draftTodos,
   isoWeek,
   mondayOf,
